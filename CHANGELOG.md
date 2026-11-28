@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.6.4
+npm install git+https://github.com/conct/einvoice.git#v5.6.5
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,27 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.6.5 – 28.11.2026 · Bon mit Punkt als Dezimalzeichen
+
+Gemessen an einem Bon von Wreesmann Sonderposten (Rohtext von CHOOZY):
+Kaufsumme 9.52, kein einziges Komma auf dem ganzen Beleg.
+
+- **Schreibweise je Beleg:** Trägt ein Text keinen Betrag mit Komma, aber
+  mindestens drei mit Punkt („9.52“), gilt der Punkt als Dezimalzeichen.
+  Ein Datum wie „13.11.2026“ bleibt unberührt.
+- **Ein Prozentsatz ist kein Betrag:** „MwSt 7%“ wurde bis 5.6.4 zu einer
+  Steuer von 7,00 EUR. Eine Zahl mit `%` dahinter wird nie als Betrag am
+  Zeilenende gelesen.
+- Steuersätze auch mit vorangestelltem „MwSt“, „USt“ oder dem Lesefehler
+  „MuSt“ („MwSt 7%“), nicht nur mit Kennbuchstaben.
+- Die rechnerische Zuordnung von Beträgen zu Steuersätzen nimmt nur noch
+  Beträge mit zwei Nachkommastellen. Ganze Zahlen aus Artikelzeilen
+  („Zigarettenhülsen 100“) erfanden sonst Lösungen.
+- TSE-Zeitstempel auch mit Leerzeichen darin („2026-11- 13T16:39: 10“).
+
+**Bricht:** „MwSt 7%“ und ähnliche Zeilen liefern keine Steuer mehr; bei
+Belegen ohne Komma ändern sich die gelesenen Beträge.
 
 ## v5.6.4 – 28.11.2026 · Bon mit Kartenbeleg aus CHOOZY
 

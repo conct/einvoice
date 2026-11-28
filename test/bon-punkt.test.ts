@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { liesBeleg } from '../src/parse/beleg';
+
+/*
+ * Wreesmann Sonderposten, 13.11.2026. Kaufsumme 9.52 EUR, bar 10.52,
+ * Rueckgeld 1.00. Diese Kasse schreibt Betraege mit PUNKT - kein Komma auf
+ * dem ganzen Bon. Rohtext von CHOOZY (28.11.2026), 47 Eintraege.
+ *
+ * Bis 5.6.4: kein Betrag, kein Datum - und "MwSt 7%" wurde zu einer Steuer
+ * von 7,00 EUR. Ein falscher Wert, der gebucht worden waere.
+ */
+const TEXT = (JSON.parse(readFileSync(new URL('./wreesmann-punkt.json', import.meta.url), 'utf8')) as string[]).join('\n');
+
+describe('Ein Bon mit Punkt als Dezimalzeichen', () => {
+  const befund = liesBeleg(TEXT, '2026-11-28');
+  const v = befund.vorschlag;
+
+  it('liest die Steuertabelle und kommt auf die Kaufsumme', () => {
+    expect(v.brutto).toBe(9.52);
+    expect(v.netto).toBe(8.61);
+    expect(v.steuer).toBe(0.91);
+  });
+
+  it('liest das Datum aus dem zerrissenen TSE-Zeitstempel', () => {
+    expect(v.datum).toBe('2026-11-13');
+  });
+
+  it('laesst die Nummer leer, statt eine Zahl zu raten', () => {
+    expect(v.nummer).toBeUndefined();
+  });
+});
+
+describe('Ein Prozentsatz ist kein Betrag', () => {
+  it('liest aus "MwSt 7%" keine Steuer von 7 Euro', () => {
+    const v = liesBeleg(`Rechnung Nr. 4711
+Datum 01.11.2026
+MwSt 7%
+Gesamtbetrag 10,70 EUR`, '2026-11-28').vorschlag;
+    expect(v.steuer).not.toBe(7);
+    expect(v.brutto).toBe(10.7);
+  });
+
+  it('laesst ein Datum mit Punkten in Ruhe', () => {
+    const v = liesBeleg(`Bon:4711
+Kasse 2
+13.11.2026 16:39
+1.19
+2.98
+Summe 4.17
+Rueckgeld 0.83`, '2026-11-28').vorschlag;
+    expect(v.datum).toBe('2026-11-13');
+    expect(v.brutto).toBe(4.17);
+  });
+});

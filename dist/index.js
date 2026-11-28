@@ -4191,6 +4191,7 @@ function betragAus(text2) {
 }
 function betragAmZeilenende(zeile) {
   const treffer = zeile.match(/(-?\d[\d.,]*\d|-?\d)\s*(?:€|EUR|CHF|GBP|USD)?[^0-9A-Za-zÄÖÜäöüß]*$/i);
+  if (treffer?.[0] && /^\s*%/.test(treffer[0].slice((treffer[1] ?? "").length))) return void 0;
   return treffer?.[1] ? betragAus(treffer[1]) : void 0;
 }
 function datumAus(text2) {
@@ -4271,7 +4272,10 @@ function deutscheUstIdStimmt(id) {
   }
   return (11 - p) % 10 === Number(ziffern[8]);
 }
-var BON_STEUERSATZ = /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/;
+var BON_STEUERSATZ = (
+  // "MwSt 7%", "MuSt 19%" (Lesefehler) - Wreesmann, 28.11.2026.
+  /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?(?:m[wu]st\.?|ust\.?)?\s*([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/i
+);
 var GRENZE = (wort) => new RegExp("\\b" + wort + "\\b", "i");
 var DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
 function steuerprobe(zeilen, nimm, hinweise) {
@@ -4385,6 +4389,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const vorrat = /* @__PURE__ */ new Map();
     for (const zeile of zeilen) {
       for (const stueck of zeile.match(/-?\d[\d.,]*\d|-?\d/g) ?? []) {
+        if (!/,\d{2}$/.test(stueck)) continue;
         const zahl4 = betragAus(stueck);
         if (zahl4 === void 0 || zahl4 <= 0 || zahl4 >= 1e5) continue;
         vorrat.set(zahl4, (vorrat.get(zahl4) ?? 0) + 1);
@@ -4750,7 +4755,11 @@ function ohneBeschriftung(zeilen, brutto, nimm, hinweise, nettoGelesen, steuerGe
   return true;
 }
 function liesBeleg(text2, heute) {
-  const zeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
+  const roheZeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
+  const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
+  const mitKomma = roheZeilen.some((zeile) => /\d,\d{2}(?!\d)/.test(zeile));
+  const mitPunkt = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
+  const zeilen = !mitKomma && mitPunkt >= 3 ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, "$1$2,$3")) : roheZeilen;
   const funde = [];
   const hinweise = [];
   const nimm = (feld, wert2, sicherheit, beleg) => {
@@ -4808,8 +4817,9 @@ function liesBeleg(text2, heute) {
   const wert = (feld) => funde.find((fund) => fund.feld === feld)?.wert;
   if (istBon && !wert("datum")) {
     const stempel = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/;
-    const vonDerKasse = zeilen.find((zeile) => /^start/i.test(zeile) && stempel.test(zeile)) ?? zeilen.find((zeile) => stempel.test(zeile));
-    const treffer = vonDerKasse?.match(stempel)?.[0];
+    const dicht = (zeile) => zeile.replace(/\s+/g, "");
+    const vonDerKasse = zeilen.find((zeile) => /^start/i.test(zeile) && stempel.test(dicht(zeile))) ?? zeilen.find((zeile) => stempel.test(dicht(zeile)));
+    const treffer = vonDerKasse ? dicht(vonDerKasse).match(stempel)?.[0] : void 0;
     const wann = treffer ? new Date(treffer) : null;
     if (vonDerKasse && wann && !Number.isNaN(wann.getTime())) {
       const tag = [

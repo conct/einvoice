@@ -173,6 +173,12 @@ export function betragAmZeilenende(zeile: string): number | undefined {
    * aus ihr wird weiterhin keine Steuer von 19,00 gelesen.
    */
   const treffer = zeile.match(/(-?\d[\d.,]*\d|-?\d)\s*(?:€|EUR|CHF|GBP|USD)?[^0-9A-Za-zÄÖÜäöüß]*$/i);
+  /*
+   * EIN PROZENTSATZ IST KEIN BETRAG. "MwSt 7%" wurde bis 5.6.4 zu einer
+   * Steuer von 7,00 EUR (Wreesmann, 28.11.2026). Ein falscher Wert ist
+   * schlimmer als ein leeres Feld: Er wird uebersehen und gebucht.
+   */
+  if (treffer?.[0] && /^\s*%/.test(treffer[0].slice((treffer[1] ?? '').length))) return undefined;
   return treffer?.[1] ? betragAus(treffer[1]) : undefined;
 }
 
@@ -357,7 +363,9 @@ function deutscheUstIdStimmt(id: string): boolean {
  * 19,81 EUR einen ueber 1,79 EUR, mit dem Vermerk 'geprueft'. Gemessen am
  * 26.11.2026.
  */
-const BON_STEUERSATZ = /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/;
+const BON_STEUERSATZ =
+  // "MwSt 7%", "MuSt 19%" (Lesefehler) - Wreesmann, 28.11.2026.
+  /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?(?:m[wu]st\.?|ust\.?)?\s*([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/i;
 
 /**
  * Steuersaetze, die es in Deutschland gibt oder gab.
@@ -631,6 +639,12 @@ function liesKassenbon(
     const vorrat = new Map<number, number>();
     for (const zeile of zeilen) {
       for (const stueck of zeile.match(/-?\d[\d.,]*\d|-?\d/g) ?? []) {
+        /*
+         * Nur Betraege mit zwei Nachkommastellen. Ganze Zahlen aus den
+         * Artikelzeilen ("Zigarettenhuelsen 100", "125g") erfanden sonst
+         * Loesungen - 119 / 1,19 = 100 (Wreesmann, 28.11.2026).
+         */
+        if (!/,\d{2}$/.test(stueck)) continue;
         const zahl = betragAus(stueck);
         if (zahl === undefined || zahl <= 0 || zahl >= 100000) continue;
         vorrat.set(zahl, (vorrat.get(zahl) ?? 0) + 1);
@@ -1338,10 +1352,28 @@ function ohneBeschriftung(
 
 /** Liest einen Beleg aus dem erkannten Text. */
 export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
-  const zeilen = text
+  const roheZeilen = text
     .split(/\r?\n/)
     .map((zeile) => zeile.replace(/\s+/g, ' ').trim())
     .filter((zeile) => zeile.length > 0);
+
+  /*
+   * DIE SCHREIBWEISE JE BELEG, nicht je Zahl. Manche Kasse schreibt Betraege
+   * mit Punkt: "9.52", "1.79", "0.48" (Wreesmann, 28.11.2026, kein einziges
+   * Komma auf dem ganzen Bon). Alle Regeln suchen Betraege am Komma und
+   * fanden deshalb nichts.
+   *
+   * Umgeschrieben wird nur, wenn der Beleg KEINEN Betrag mit Komma und
+   * mindestens drei mit Punkt traegt - dann ist der Punkt sein
+   * Dezimalzeichen. Ein Datum wie "13.11.2026" bleibt, weil hinter "13.11"
+   * ein weiterer Punkt steht.
+   */
+  const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
+  const mitKomma = roheZeilen.some((zeile) => /\d,\d{2}(?!\d)/.test(zeile));
+  const mitPunkt = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
+  const zeilen = !mitKomma && mitPunkt >= 3
+    ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, '$1$2,$3'))
+    : roheZeilen;
 
   const funde: Belegfund[] = [];
   const hinweise: string[] = [];
@@ -1451,9 +1483,14 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    */
   if (istBon && !wert('datum')) {
     const stempel = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/;
-    const vonDerKasse = zeilen.find((zeile) => /^start/i.test(zeile) && stempel.test(zeile))
-      ?? zeilen.find((zeile) => stempel.test(zeile));
-    const treffer = vonDerKasse?.match(stempel)?.[0];
+    /*
+     * Ohne Leerzeichen gelesen: "2026-11- 13T16:39: 10" (Wreesmann,
+     * 28.11.2026) - die Erkennung setzt sie mitten in den Zeitstempel.
+     */
+    const dicht = (zeile: string) => zeile.replace(/\s+/g, '');
+    const vonDerKasse = zeilen.find((zeile) => /^start/i.test(zeile) && stempel.test(dicht(zeile)))
+      ?? zeilen.find((zeile) => stempel.test(dicht(zeile)));
+    const treffer = vonDerKasse ? dicht(vonDerKasse).match(stempel)?.[0] : undefined;
     const wann = treffer ? new Date(treffer) : null;
 
     if (vonDerKasse && wann && !Number.isNaN(wann.getTime())) {
