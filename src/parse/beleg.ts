@@ -1454,11 +1454,31 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    * weiterer Punkt steht.
    */
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
-  const mitKomma = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
-  const mitPunkt = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
-  const zeilen = mitPunkt >= 3 && mitPunkt >= 4 * mitKomma
-    ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, '$1$2,$3'))
-    : roheZeilen;
+  /*
+   * "0, 78": ein Leerzeichen hinter dem Komma (Netto Marken-Discount,
+   * CHOOZY, 28.11.2026). Zusammengezogen, wenn genau zwei Ziffern folgen.
+   */
+  const gefasst = roheZeilen.map((zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, '$1,$2'));
+  const mitKomma = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
+  const mitPunkt = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
+  /*
+   * Und umgekehrt: Steht das Komma als Dezimalzeichen fest, ist ein Punkt
+   * mit GENAU zwei Nachkommastellen ein Lesefehler ("39,12" und "39.12" auf
+   * demselben Netto-Bon). Tausender ("1.234,56") und Daten bleiben, weil
+   * dort mehr Ziffern oder ein weiterer Punkt folgen.
+   */
+  const punktIstDezimal = (mitPunkt >= 3 && mitPunkt >= 4 * mitKomma) || mitKomma > 0;
+  const zeilen = punktIstDezimal
+    ? gefasst.map((zeile) =>
+        zeile.replace(PUNKTBETRAG, (treffer, vor: string, ganz: string, cent: string, stelle: number) =>
+          /*
+           * Kein Datumsteil: "16. 10.26" - davor steht schon "Ziffer Punkt"
+           * (Kaufland, 26.11.2026). Ohne Lookbehind, wegen Hermes.
+           */
+          /\d\.\s?$/.test(zeile.slice(0, stelle + vor.length)) ? treffer : `${vor}${ganz},${cent}`,
+        ),
+      )
+    : gefasst;
 
   const funde: Belegfund[] = [];
   const hinweise: string[] = [];

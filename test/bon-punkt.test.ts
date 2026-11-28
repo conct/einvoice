@@ -69,3 +69,26 @@ describe('Derselbe Bon, anders gelesen', () => {
     expect(v).toMatchObject({ brutto: 9.52, netto: 8.61, steuer: 0.91, datum: '2026-11-13' });
   });
 });
+
+/*
+ * Netto Marken-Discount, 04.11.2026, 39,12 EUR (CHOOZY, 28.11.2026). Hier
+ * mischt die ERKENNUNG die Schreibweisen: "39,12" und "39.12", "11.16",
+ * "4.34", "0, 78" - dieselbe Kasse, mal so, mal so gelesen. Das Komma gilt,
+ * Punkte mit genau zwei Nachkommastellen sind Lesefehler.
+ */
+describe('Ein Bon mit gemischten Lesefehlern', () => {
+  const netto = (JSON.parse(readFileSync(new URL('./netto-gemischt.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(netto, '2026-11-28').vorschlag;
+
+  it('liest auch die Betraege mit Punkt und kommt auf die Summe', () => {
+    expect(v).toMatchObject({ brutto: 39.12, netto: 34, steuer: 5.12, datum: '2026-11-04' });
+  });
+
+  it('laesst Tausenderpunkte und Daten in Ruhe', () => {
+    const w = liesBeleg(`Rechnung Nr. 12
+Datum: 16. 10.26
+Gesamtbetrag 1.234,56 EUR`, '2026-11-28').vorschlag;
+    expect(w.brutto).toBe(1234.56);
+    expect(w.datum).toBe('2026-10-16');
+  });
+});

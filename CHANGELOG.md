@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.5
+npm install git+https://github.com/conct/einvoice.git#v5.7.6
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,17 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.6 – 28.11.2026 · Gemischte Lesefehler bei Komma und Punkt
+
+Gemessen an einem Bon von Netto Marken-Discount (Rohtext von CHOOZY): Die
+Erkennung las dieselbe Kasse mal mit Komma, mal mit Punkt („39,12“ und
+„39.12“, „11.16“, „4.34“, „0, 78“).
+
+- Steht auf einem Beleg das Komma als Dezimalzeichen, gilt ein Punkt mit
+  genau zwei Nachkommastellen als Lesefehler und wird ebenfalls zum Komma.
+  Tausenderpunkte („1.234,56“) und Daten („16. 10.26“) bleiben unberührt.
+- „0, 78“ mit Leerzeichen hinter dem Komma wird zu „0,78“.
 
 ## v5.7.5 – 28.11.2026 · Posten ohne Steuer auch ohne Betrag am Satz
 

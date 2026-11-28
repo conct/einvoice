@@ -5354,9 +5354,22 @@ function ohneBeschriftung(zeilen, brutto, nimm, hinweise, nettoGelesen, steuerGe
 function liesBeleg(text2, heute) {
   const roheZeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
-  const mitKomma = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
-  const mitPunkt = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
-  const zeilen = mitPunkt >= 3 && mitPunkt >= 4 * mitKomma ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, "$1$2,$3")) : roheZeilen;
+  const gefasst = roheZeilen.map((zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, "$1,$2"));
+  const mitKomma = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
+  const mitPunkt = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
+  const punktIstDezimal = mitPunkt >= 3 && mitPunkt >= 4 * mitKomma || mitKomma > 0;
+  const zeilen = punktIstDezimal ? gefasst.map(
+    (zeile) => zeile.replace(
+      PUNKTBETRAG,
+      (treffer, vor, ganz, cent, stelle) => (
+        /*
+         * Kein Datumsteil: "16. 10.26" - davor steht schon "Ziffer Punkt"
+         * (Kaufland, 26.11.2026). Ohne Lookbehind, wegen Hermes.
+         */
+        /\d\.\s?$/.test(zeile.slice(0, stelle + vor.length)) ? treffer : `${vor}${ganz},${cent}`
+      )
+    )
+  ) : gefasst;
   const funde = [];
   const hinweise = [];
   const nimm = (feld, wert2, sicherheit, beleg) => {
