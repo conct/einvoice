@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.6.2
+npm install git+https://github.com/conct/einvoice.git#v5.6.3
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,16 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.6.3 – 28.11.2026 · Gemischter Bon aus CHOOZY
+
+- Kommt die Steuertabelle eines Bons nur halb an („A 19,00%“ ohne Betrag,
+  „B7,00% 4,00“ mit), wird der fehlende Betrag erschlossen. Gesucht wird der
+  eine Bruttobetrag, dessen Netto **und** Steuer im Text stehen (4,00 – 3,36
+  und 0,64), und die Summe aller Sätze muss als Zahl dastehen (8,00). Gibt es
+  mehr als einen Kandidaten oder fehlt die Summe, bleibt der Betrag leer, wie
+  bisher mit Hinweis. Gemessen an einem Kaufland-Bon (Rohtext von CHOOZY).
+- Der ungekürzte Shell-Tankbeleg liegt als zweiter Testfall bei.
 
 ## v5.6.2 – 28.11.2026 · Rohtext aus CHOOZY
 

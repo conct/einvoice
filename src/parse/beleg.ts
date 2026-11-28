@@ -704,6 +704,50 @@ function liesKassenbon(
     }
   }
 
+  /*
+   * VIERTE LAGE - gemessen am 28.11.2026 an einem Kaufland-Bon (Rohtext von
+   * CHOOZY, ML Kit). Die Tabelle kam halb an:
+   *
+   *     A 19,00%
+   *     B7,00% 4,00
+   *
+   * Der 19-%-Satz ohne Betrag, der 7-%-Satz mit. Bis 5.6.2 blieb der Betrag
+   * deshalb leer ("keine Teilsumme"). Der fehlende Betrag laesst sich aber
+   * erschliessen, wenn der Bon ihn selbst bestaetigt: Gesucht wird der EINE
+   * Bruttobetrag, dessen Netto UND Steuer im Text stehen (4,00 - 3,36 und
+   * 0,64), und die Summe aller Saetze muss als Zahl dastehen (8,00). Gibt es
+   * zwei solche Betraege, bleibt es beim Hinweis.
+   */
+  const ohneBetragTeil = roh.filter((satz) => !satz.betraege.length);
+  if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
+    const vorrat = new Set<number>();
+    for (const zeile of zeilen) {
+      for (const treffer of zeile.matchAll(/(?<![\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+        const zahl = betragAus(treffer[1] ?? '');
+        if (zahl !== undefined && zahl > 0) vorrat.add(zahl);
+      }
+    }
+
+    const vorschlaege = ohneBetragTeil.map((eintrag) =>
+      [...vorrat].filter((brutto) => {
+        const netto = round(brutto / (1 + eintrag.satz / 100));
+        const steuer = round(brutto - netto);
+        return netto !== brutto && steuer > 0 && vorrat.has(netto) && vorrat.has(steuer);
+      }),
+    );
+
+    if (vorschlaege.every((liste) => liste.length === 1)) {
+      const bekannt = roh
+        .filter((satz) => satz.betraege.length)
+        .reduce((summe, satz) => summe + Math.max(...satz.betraege), 0);
+      const gesamt = round(bekannt + vorschlaege.reduce((summe, liste) => summe + (liste[0] ?? 0), 0));
+
+      if ([...vorrat].some((zahl) => Math.abs(zahl - gesamt) <= 0.02)) {
+        ohneBetragTeil.forEach((satz, stelle) => satz.betraege.push(vorschlaege[stelle]?.[0] ?? 0));
+      }
+    }
+  }
+
   const saetze: Array<{ satz: number; brutto: number; netto: number; steuer: number }> = [];
   const belegzeilen: string[] = [];
 

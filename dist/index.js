@@ -4421,6 +4421,30 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       ohneBetrag.forEach((satz, stelle) => satz.betraege.push(nachschub[stelle] ?? 0));
     }
   }
+  const ohneBetragTeil = roh.filter((satz) => !satz.betraege.length);
+  if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
+    const vorrat = /* @__PURE__ */ new Set();
+    for (const zeile of zeilen) {
+      for (const treffer of zeile.matchAll(/(?<![\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+        const zahl4 = betragAus(treffer[1] ?? "");
+        if (zahl4 !== void 0 && zahl4 > 0) vorrat.add(zahl4);
+      }
+    }
+    const vorschlaege = ohneBetragTeil.map(
+      (eintrag) => [...vorrat].filter((brutto) => {
+        const netto = round(brutto / (1 + eintrag.satz / 100));
+        const steuer = round(brutto - netto);
+        return netto !== brutto && steuer > 0 && vorrat.has(netto) && vorrat.has(steuer);
+      })
+    );
+    if (vorschlaege.every((liste) => liste.length === 1)) {
+      const bekannt = roh.filter((satz) => satz.betraege.length).reduce((summe, satz) => summe + Math.max(...satz.betraege), 0);
+      const gesamt = round(bekannt + vorschlaege.reduce((summe, liste) => summe + (liste[0] ?? 0), 0));
+      if ([...vorrat].some((zahl4) => Math.abs(zahl4 - gesamt) <= 0.02)) {
+        ohneBetragTeil.forEach((satz, stelle) => satz.betraege.push(vorschlaege[stelle]?.[0] ?? 0));
+      }
+    }
+  }
   const saetze = [];
   const belegzeilen = [];
   for (const eintrag of roh) {
