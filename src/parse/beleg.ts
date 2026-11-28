@@ -271,6 +271,13 @@ const NUR_STRASSE =
   /^\s*(?:[A-Za-zÄÖÜäöüß.'-]+\s+){0,3}[A-Za-zÄÖÜäöüß.'-]*(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d+\s*[a-zA-Z]?\s*$/i;
 
 /**
+ * Woerter, die im Kopf eines Bons als Ueberschrift oder Angabe stehen und
+ * nie der Name des Ladens sind.
+ */
+const BONKOPF =
+  /^(?:datum|uhrzeit|filiale|markt\s*nr|kasse|kassierer|bediener|summe|bon|beleg\w*|mwst|netto|steuer|brutto|tel|telefon|fax|www\.|e-?mail|ust|steuer-?nr|vielen\s+dank)\b/i;
+
+/**
  * Merkmale, die es nur auf einem Bon gibt. Eines davon muss da sein.
  *
  * Alle verlangen mehr als ein Wort: "Bon" allein steht auch mal in einer
@@ -679,7 +686,49 @@ function liesKassenbon(
 
   let abgeleitet = false;
 
-  if (saetze.length && fehlendeSaetze.length) {
+  /*
+   * DIE FUSSZEILE DER STEUERTABELLE. Unter den Zeilen je Satz druckt manche
+   * Kasse die Summen - bei MAEC GEIZ "3,01 16,80 19,81": Steuer, Netto,
+   * Brutto. Gemeldet von CHOOZY am 28.11.2026: Die Tabelle war gut lesbar,
+   * der Gesamtpreis blieb trotzdem leer.
+   *
+   * Genommen wird sie nur, wenn die Zeilen je Satz NICHT reichen, und nur,
+   * wenn sie sich selbst bestaetigt: drei Betraege, zwei davon ergeben den
+   * dritten, und die kleinere Zahl ist hoechstens 19 % der groesseren - also
+   * eine Steuer und kein Rueckgeld. Und sie muss UNTER einem Steuersatz
+   * stehen, sonst ist es irgendeine Zeile mit drei Zahlen.
+   */
+  const ersterSatz = roh.length ? Math.min(...roh.map((satz) => satz.stelle)) : -1;
+  const fuss = (() => {
+    if (ersterSatz === -1) return undefined;
+    for (const zeile of zeilen.slice(ersterSatz + 1)) {
+      const treffer = zeile.trim().match(/^(\d{1,5},\d{2})\s+(\d{1,5},\d{2})\s+(\d{1,5},\d{2})$/);
+      if (!treffer) continue;
+      const [a = 0, b = 0, c = 0] = [treffer[1], treffer[2], treffer[3]].map((stueck) => betragAus(stueck ?? '') ?? 0);
+      if (c <= 0 || Math.abs(a + b - c) > 0.005) continue;
+
+      const steuer = Math.min(a, b);
+      const netto = Math.max(a, b);
+      if (steuer <= 0 || steuer > netto * HOECHSTSATZ + 0.01) continue;
+
+      return { brutto: c, netto, steuer, zeile };
+    }
+    return undefined;
+  })();
+
+  if ((!saetze.length || fehlendeSaetze.length) && fuss) {
+    /*
+     * Brutto ist nicht 'geprueft': Gesehen wurde es nur in dieser einen
+     * Zeile, und deren Probe ist schon die Auswahl. Netto und Steuer zaehlen
+     * als abgeleitet, damit liesBeleg die Probe nicht noch einmal als
+     * Bestaetigung wertet.
+     */
+    nimm('brutto', fuss.brutto.toFixed(2), 'muster', fuss.zeile);
+    nimm('netto', fuss.netto.toFixed(2), 'muster', fuss.zeile);
+    nimm('steuer', fuss.steuer.toFixed(2), 'muster', fuss.zeile);
+    abgeleitet = true;
+    hinweise.push('Als Kassenbon gelesen, Betrag aus der Summenzeile der Steuertabelle.');
+  } else if (saetze.length && fehlendeSaetze.length) {
     hinweise.push(
       `Der Bon nennt ${fehlendeSaetze.map((satz) => satz.toFixed(2).replace('.', ',')).join(' % und ')} %,`
       + ' dazu wurde keine Zeile der Steuertabelle gefunden. Der Betrag bleibt leer, damit keine Teilsumme'
@@ -774,6 +823,28 @@ function liesKassenbon(
    * Zuerst im Kopf gesucht, dann im ganzen Text: Liegt der Bon quer, gibt die
    * Erkennung ihn rueckwaerts aus, und dann steht der Briefkopf ganz unten.
    */
+  /**
+   * Sieht eine Zeile nach einem Ladennamen aus? Kein Doppelpunkt, kaum
+   * Ziffern, keine Strasse, und keines der Woerter, die im Bonkopf als
+   * Ueberschrift stehen ("Filiale", "Kasse", "Datum").
+   */
+  const nameArtig = (zeile: string | undefined): zeile is string => {
+    if (!zeile) return false;
+    const rein = zeile.replace(/^[|\s]+/, '');
+    const ziffern = (rein.match(/\d/g) ?? []).length;
+
+    return (
+      rein.length >= 3 &&
+      rein.length <= 60 &&
+      /[A-Za-zÄÖÜäöüß]{3}/.test(rein) &&
+      !/^\d/.test(rein) &&
+      !rein.includes(':') &&
+      ziffern <= rein.length / 4 &&
+      !STRASSE.test(rein) &&
+      !BONKOPF.test(rein)
+    );
+  };
+
   const adresse =
     zeilen.slice(0, 12).find((zeile) => STRASSE.test(zeile)) ?? zeilen.find((zeile) => STRASSE.test(zeile));
 
@@ -783,7 +854,7 @@ function liesKassenbon(
      * "Kauf land- Lohmener Strasse 13" (quer liegender Bon, 26.11.2026).
      * Ein Bindestrich IM Namen ("Rewe-Markt") hat keinen Abstand und bleibt.
      */
-    const teile = adresse.split(/\s*[-–|]\s+|\s+[-–|]\s*|\s*,\s+/);
+    const teile = adresse.split(/\s*[-–—|]\s+|\s+[-–—|]\s*|\s*,\s+/);
     const kopf = (teile[0] ?? '').trim();
 
     if (teile.length > 1 && kopf.length >= 3 && !STRASSE.test(kopf) && /[A-Za-zÄÖÜäöüß]{3}/.test(kopf)) {
@@ -795,22 +866,36 @@ function liesKassenbon(
        * zu trennen waere falsch: Aus "Musterstrasse 1" wuerde "Muster".
        *
        * Die Zeile darueber muss nach einem Namen aussehen: kein Doppelpunkt
-       * und kaum Ziffern. Bei MAEC GEIZ steht dort "Belegnummer : 1023...";
-       * dann bleibt die Strassenzeile selbst - sie zeigt wenigstens, wo der
-       * Laden ist, und ein Mensch bestaetigt sie ohnehin.
+       * und kaum Ziffern. Bei MAEC GEIZ steht dort "Belegnummer : 1023...",
+       * und der Name kommt erst DARUNTER, nach Ort und Telefon:
+       *
+       *     Belegnummer : 1023480000161440604
+       *     Dohnal sche Str. 68
+       *     01796 Pirna
+       *     Tel.: 03501 - 47 02 05 5
+       *     MÄC GEIZ
+       *
+       * Bis 5.6.0 blieb dann die Strassenzeile selbst stehen (gemeldet von
+       * CHOOZY am 28.11.2026). Jetzt wird zuerst darueber, dann bis zu drei
+       * Zeilen darunter gesucht. Erst wenn auch dort nichts nach Namen
+       * aussieht, bleibt die Strasse - sie zeigt wenigstens, wo der Laden
+       * ist, und ein Mensch bestaetigt sie ohnehin.
        */
-      const davor = zeilen[zeilen.indexOf(adresse) - 1];
-      const ziffern = (davor?.match(/\d/g) ?? []).length;
-      if (
-        davor &&
-        davor.length >= 3 &&
-        davor.length <= 60 &&
-        /[A-Za-zÄÖÜäöüß]{3}/.test(davor) &&
-        !/^\d/.test(davor) &&
-        !davor.includes(':') &&
-        ziffern <= davor.length / 4
-      ) {
-        nimm('absender', heilerName(davor, davor), 'muster', davor);
+      const stelle = zeilen.indexOf(adresse);
+      const name = [
+        zeilen[stelle - 1],
+        ...zeilen.slice(stelle + 1, stelle + 4),
+      ].find((zeile, rang) => {
+        if (!nameArtig(zeile)) return false;
+        /*
+         * Unter der Strasse nur, bis die Artikel beginnen: Eine Zeile mit
+         * Preis ist kein Briefkopf mehr. Gilt nicht fuer die Zeile darueber.
+         */
+        return rang === 0 || !zeilen.slice(stelle + 1, stelle + 1 + rang).some((z) => /\d,\d{2}\b/.test(z));
+      });
+
+      if (name) {
+        nimm('absender', heilerName(name, name), 'muster', name);
       } else {
         nimm('absender', heilerName(adresse, adresse), 'muster', adresse);
       }

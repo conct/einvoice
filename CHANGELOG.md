@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.6.0
+npm install git+https://github.com/conct/einvoice.git#v5.6.1
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,22 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.6.1 – 28.11.2026 · Meldung aus CHOOZY
+
+- `liesBeleg` sucht auf einem Kassenbon den Ladennamen auch **unter** der
+  Anschrift. Bei Mäc-Geiz steht über der Straße die Belegnummer, der Name
+  folgt nach Ort und Telefon. Bisher wurde die Straße zum Absender
+  („Dohnal sche Str. 68“), jetzt ist es „MÄC GEIZ“. Gesucht wird zuerst eine
+  Zeile darüber, dann bis zu drei darunter, bis die erste Preiszeile kommt.
+  Überschriften wie „Filiale“, „Kasse“ oder „Tel“ zählen nicht als Name.
+- Name und Straße werden auch am langen Gedankenstrich getrennt
+  („Kaufland — Lohmener Straße 13“).
+- Reichen die Zeilen je Steuersatz nicht für den Betrag, gilt die
+  Summenzeile der Steuertabelle („3,01 16,80 19,81“). Dafür müssen drei
+  Beträge unter einem Steuersatz stehen, zwei davon müssen den dritten
+  ergeben, und die kleinere Zahl darf höchstens 19 % der größeren sein. Der
+  Betrag gilt als `muster`, nicht als `geprueft`.
 
 ## v5.6.0 – 27.11.2026 · Wunsch aus CHOOZY
 

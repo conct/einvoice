@@ -4228,6 +4228,7 @@ var STEUERZEILE = /(?:umsatzsteuer|mehrwertsteuer|\bmwst\.?|\bust\.?|\bvat\b)/i;
 var KEINE_ZAHL = /^\D*$/;
 var STRASSE = /(?:stra(?:ß|ss)e|str\.|\bweg\b|\bplatz\b|\ballee\b|\bring\b|\bgasse\b|\bchaussee\b|\bdamm\b)/i;
 var NUR_STRASSE = /^\s*(?:[A-Za-zÄÖÜäöüß.'-]+\s+){0,3}[A-Za-zÄÖÜäöüß.'-]*(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d+\s*[a-zA-Z]?\s*$/i;
+var BONKOPF = /^(?:datum|uhrzeit|filiale|markt\s*nr|kasse|kassierer|bediener|summe|bon|beleg\w*|mwst|netto|steuer|brutto|tel|telefon|fax|www\.|e-?mail|ust|steuer-?nr|vielen\s+dank)\b/i;
 var BON_STARK = [
   /\bbon\s*(?:nr\.?)?\s*[:.#]?\s*\d{2,}/i,
   /\bkasse\s*[:.#]?\s*\d/i,
@@ -4415,7 +4416,28 @@ function liesKassenbon(zeilen, nimm, hinweise) {
   const gelesen = new Set(saetze.map((satz) => satz.satz));
   const fehlendeSaetze = [...genannt].filter((satz) => !gelesen.has(satz));
   let abgeleitet = false;
-  if (saetze.length && fehlendeSaetze.length) {
+  const ersterSatz = roh.length ? Math.min(...roh.map((satz) => satz.stelle)) : -1;
+  const fuss = (() => {
+    if (ersterSatz === -1) return void 0;
+    for (const zeile of zeilen.slice(ersterSatz + 1)) {
+      const treffer = zeile.trim().match(/^(\d{1,5},\d{2})\s+(\d{1,5},\d{2})\s+(\d{1,5},\d{2})$/);
+      if (!treffer) continue;
+      const [a = 0, b = 0, c = 0] = [treffer[1], treffer[2], treffer[3]].map((stueck) => betragAus(stueck ?? "") ?? 0);
+      if (c <= 0 || Math.abs(a + b - c) > 5e-3) continue;
+      const steuer = Math.min(a, b);
+      const netto = Math.max(a, b);
+      if (steuer <= 0 || steuer > netto * HOECHSTSATZ + 0.01) continue;
+      return { brutto: c, netto, steuer, zeile };
+    }
+    return void 0;
+  })();
+  if ((!saetze.length || fehlendeSaetze.length) && fuss) {
+    nimm("brutto", fuss.brutto.toFixed(2), "muster", fuss.zeile);
+    nimm("netto", fuss.netto.toFixed(2), "muster", fuss.zeile);
+    nimm("steuer", fuss.steuer.toFixed(2), "muster", fuss.zeile);
+    abgeleitet = true;
+    hinweise.push("Als Kassenbon gelesen, Betrag aus der Summenzeile der Steuertabelle.");
+  } else if (saetze.length && fehlendeSaetze.length) {
     hinweise.push(
       `Der Bon nennt ${fehlendeSaetze.map((satz) => satz.toFixed(2).replace(".", ",")).join(" % und ")} %, dazu wurde keine Zeile der Steuertabelle gefunden. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
     );
@@ -4455,17 +4477,29 @@ function liesKassenbon(zeilen, nimm, hinweise) {
     }
     return name;
   };
+  const nameArtig = (zeile) => {
+    if (!zeile) return false;
+    const rein = zeile.replace(/^[|\s]+/, "");
+    const ziffern = (rein.match(/\d/g) ?? []).length;
+    return rein.length >= 3 && rein.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(rein) && !/^\d/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && !BONKOPF.test(rein);
+  };
   const adresse = zeilen.slice(0, 12).find((zeile) => STRASSE.test(zeile)) ?? zeilen.find((zeile) => STRASSE.test(zeile));
   if (adresse) {
-    const teile = adresse.split(/\s*[-–|]\s+|\s+[-–|]\s*|\s*,\s+/);
+    const teile = adresse.split(/\s*[-–—|]\s+|\s+[-–—|]\s*|\s*,\s+/);
     const kopf = (teile[0] ?? "").trim();
     if (teile.length > 1 && kopf.length >= 3 && !STRASSE.test(kopf) && /[A-Za-zÄÖÜäöüß]{3}/.test(kopf)) {
       nimm("absender", heilerName(kopf, adresse), "muster", adresse);
     } else if (NUR_STRASSE.test(adresse)) {
-      const davor = zeilen[zeilen.indexOf(adresse) - 1];
-      const ziffern = (davor?.match(/\d/g) ?? []).length;
-      if (davor && davor.length >= 3 && davor.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(davor) && !/^\d/.test(davor) && !davor.includes(":") && ziffern <= davor.length / 4) {
-        nimm("absender", heilerName(davor, davor), "muster", davor);
+      const stelle = zeilen.indexOf(adresse);
+      const name = [
+        zeilen[stelle - 1],
+        ...zeilen.slice(stelle + 1, stelle + 4)
+      ].find((zeile, rang) => {
+        if (!nameArtig(zeile)) return false;
+        return rang === 0 || !zeilen.slice(stelle + 1, stelle + 1 + rang).some((z) => /\d,\d{2}\b/.test(z));
+      });
+      if (name) {
+        nimm("absender", heilerName(name, name), "muster", name);
       } else {
         nimm("absender", heilerName(adresse, adresse), "muster", adresse);
       }
