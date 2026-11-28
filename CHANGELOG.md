@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.4
+npm install git+https://github.com/conct/einvoice.git#v5.7.5
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,13 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.5 – 28.11.2026 · Posten ohne Steuer auch ohne Betrag am Satz
+
+- Trägt kein Steuersatz seinen Betrag („A 19,00%“ und „B 7,00%“ allein), ordnet
+  der Leser die Beträge rechnerisch zu. Dabei darf die gedruckte Summe jetzt
+  auch erst zusammen mit Posten ohne Steuer („15,00 D“) aufgehen. Zweites
+  Foto von Kaufland-Bon 15645 (CHOOZY): 23,92 + 5,96 + 15,00 = 44,88.
 
 ## v5.7.4 – 28.11.2026 · Artikel sind kein Ladenname
 

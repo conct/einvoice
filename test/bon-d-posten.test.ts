@@ -51,3 +51,18 @@ describe('Posten ohne Steuer bei vollstaendiger Tabelle', () => {
     expect(v.brutto).toBeUndefined();
   });
 });
+
+/*
+ * Derselbe Bon, ein zweites Mal fotografiert (CHOOZY, 28.11.2026). Diesmal
+ * traegt KEIN Satz seinen Betrag ("A 19,00%" und "B 7,00%" allein), alle
+ * Betraege stehen verstreut. Die rechnerische Zuordnung fand 23,92 und
+ * 5,96, verlangte aber die Summe 29,88 gedruckt - die D-Karte fehlte darin.
+ */
+describe('Derselbe Bon ohne Betrag an den Saetzen', () => {
+  const zweiter = (JSON.parse(readFileSync(new URL('./kaufland-d-posten-2.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(zweiter, '2026-11-28').vorschlag;
+
+  it('kommt ueber die Saetze und den D-Posten auf das Bezahlte', () => {
+    expect(v).toMatchObject({ brutto: 44.88, netto: 40.67, steuer: 4.21, datum: '2026-09-02' });
+  });
+});

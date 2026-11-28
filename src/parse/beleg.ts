@@ -633,6 +633,34 @@ function liesKassenbon(
    * nicht aus einer Vermutung ueber Spalten, sondern aus drei Angaben, die auf
    * dem Papier zusammenpassen.
    */
+  /*
+   * POSTEN OHNE STEUER: Kaufland kennzeichnet Guthabenkarten mit "D" - im
+   * Namen und fuer Rechnung eines anderen, ohne Umsatzsteuer, und NICHT in
+   * der Steuertabelle (CHOOZY, 28.11.2026: "15,00 D", Summe 44,88 = 23,92 A
+   * + 5,96 B + 15,00 D). Gezaehlt wird, was mit einem Kennbuchstaben steht,
+   * den die Tabelle nicht fuehrt - und nur, wenn erst damit die gedruckte
+   * Summe aufgeht.
+   */
+  const gedruckt = new Set<number>();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+      const zahl = betragAus(treffer[1] ?? '');
+      if (zahl !== undefined && zahl > 0) gedruckt.add(zahl);
+    }
+  }
+  const steht = (betrag: number) => [...gedruckt].some((zahl) => Math.abs(zahl - betrag) <= 0.02);
+  const kennungen = new Set(roh.map((satz) => satz.kennung).filter(Boolean));
+  let fremd = 0;
+  const fremdZeilen: string[] = [];
+  if (kennungen.size) {
+    for (const zeile of zeilen) {
+      const treffer = zeile.match(/^(\d{1,5},\d{2})\s*([A-Z])$/);
+      if (!treffer?.[2] || kennungen.has(treffer[2])) continue;
+      fremd = round(fremd + (betragAus(treffer[1] ?? '') ?? 0));
+      fremdZeilen.push(zeile);
+    }
+  }
+
   let mehrdeutig = false;
   const ohneZahl = roh.filter((satz) => !satz.betraege.length);
   if (
@@ -674,7 +702,14 @@ function liesKassenbon(
          * 19,81. Ohne Toleranz faende diese Suche gar nichts.
          */
         const summe = round(gewaehlt.reduce((zwischen, betrag) => zwischen + betrag, 0));
-        if (werte.some((wert) => Math.abs(wert - summe) <= 0.02)) loesungen.push([...gewaehlt]);
+        /*
+         * Mit Posten ohne Steuer ("15,00 D") darf die Summe auch erst
+         * zusammen mit ihnen dastehen - zweites Foto von Kaufland-Bon 15645,
+         * kein Satz trug seinen Betrag (CHOOZY, 28.11.2026).
+         */
+        if (werte.some((wert) => Math.abs(wert - summe) <= 0.02 || (fremd > 0 && Math.abs(wert - round(summe + fremd)) <= 0.02))) {
+          loesungen.push([...gewaehlt]);
+        }
         return;
       }
 
@@ -747,34 +782,6 @@ function liesKassenbon(
    * 0,64), und die Summe aller Saetze muss als Zahl dastehen (8,00). Gibt es
    * zwei solche Betraege, bleibt es beim Hinweis.
    */
-  /*
-   * POSTEN OHNE STEUER: Kaufland kennzeichnet Guthabenkarten mit "D" - im
-   * Namen und fuer Rechnung eines anderen, ohne Umsatzsteuer, und NICHT in
-   * der Steuertabelle (CHOOZY, 28.11.2026: "15,00 D", Summe 44,88 = 23,92 A
-   * + 5,96 B + 15,00 D). Gezaehlt wird, was mit einem Kennbuchstaben steht,
-   * den die Tabelle nicht fuehrt - und nur, wenn erst damit die gedruckte
-   * Summe aufgeht.
-   */
-  const gedruckt = new Set<number>();
-  for (const zeile of zeilen) {
-    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
-      const zahl = betragAus(treffer[1] ?? '');
-      if (zahl !== undefined && zahl > 0) gedruckt.add(zahl);
-    }
-  }
-  const steht = (betrag: number) => [...gedruckt].some((zahl) => Math.abs(zahl - betrag) <= 0.02);
-  const kennungen = new Set(roh.map((satz) => satz.kennung).filter(Boolean));
-  let fremd = 0;
-  const fremdZeilen: string[] = [];
-  if (kennungen.size) {
-    for (const zeile of zeilen) {
-      const treffer = zeile.match(/^(\d{1,5},\d{2})\s*([A-Z])$/);
-      if (!treffer?.[2] || kennungen.has(treffer[2])) continue;
-      fremd = round(fremd + (betragAus(treffer[1] ?? '') ?? 0));
-      fremdZeilen.push(zeile);
-    }
-  }
-
   const ohneBetragTeil = roh.filter((satz) => !satz.betraege.length);
   if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
     const vorrat = new Set<number>();

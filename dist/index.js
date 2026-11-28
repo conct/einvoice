@@ -4947,6 +4947,25 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     roh.length = 0;
     roh.push(...je.values());
   }
+  const gedruckt = /* @__PURE__ */ new Set();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+      const zahl5 = betragAus(treffer[1] ?? "");
+      if (zahl5 !== void 0 && zahl5 > 0) gedruckt.add(zahl5);
+    }
+  }
+  const steht = (betrag) => [...gedruckt].some((zahl5) => Math.abs(zahl5 - betrag) <= 0.02);
+  const kennungen = new Set(roh.map((satz) => satz.kennung).filter(Boolean));
+  let fremd = 0;
+  const fremdZeilen = [];
+  if (kennungen.size) {
+    for (const zeile of zeilen) {
+      const treffer = zeile.match(/^(\d{1,5},\d{2})\s*([A-Z])$/);
+      if (!treffer?.[2] || kennungen.has(treffer[2])) continue;
+      fremd = round(fremd + (betragAus(treffer[1] ?? "") ?? 0));
+      fremdZeilen.push(zeile);
+    }
+  }
   let mehrdeutig = false;
   const ohneZahl = roh.filter((satz) => !satz.betraege.length);
   if (ohneZahl.length && ohneZahl.length === roh.length && roh.length <= 3 && roh.every((satz) => satz.satz > 0)) {
@@ -4966,7 +4985,9 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       if (loesungen.length > 1) return;
       if (stelle === roh.length) {
         const summe = round(gewaehlt.reduce((zwischen, betrag) => zwischen + betrag, 0));
-        if (werte.some((wert) => Math.abs(wert - summe) <= 0.02)) loesungen.push([...gewaehlt]);
+        if (werte.some((wert) => Math.abs(wert - summe) <= 0.02 || fremd > 0 && Math.abs(wert - round(summe + fremd)) <= 0.02)) {
+          loesungen.push([...gewaehlt]);
+        }
         return;
       }
       const satz = roh[stelle]?.satz ?? 0;
@@ -4996,25 +5017,6 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     }
     if (nachschub.length === ohneBetrag.length) {
       ohneBetrag.forEach((satz, stelle) => satz.betraege.push(nachschub[stelle] ?? 0));
-    }
-  }
-  const gedruckt = /* @__PURE__ */ new Set();
-  for (const zeile of zeilen) {
-    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
-      const zahl5 = betragAus(treffer[1] ?? "");
-      if (zahl5 !== void 0 && zahl5 > 0) gedruckt.add(zahl5);
-    }
-  }
-  const steht = (betrag) => [...gedruckt].some((zahl5) => Math.abs(zahl5 - betrag) <= 0.02);
-  const kennungen = new Set(roh.map((satz) => satz.kennung).filter(Boolean));
-  let fremd = 0;
-  const fremdZeilen = [];
-  if (kennungen.size) {
-    for (const zeile of zeilen) {
-      const treffer = zeile.match(/^(\d{1,5},\d{2})\s*([A-Z])$/);
-      if (!treffer?.[2] || kennungen.has(treffer[2])) continue;
-      fremd = round(fremd + (betragAus(treffer[1] ?? "") ?? 0));
-      fremdZeilen.push(zeile);
     }
   }
   const ohneBetragTeil = roh.filter((satz) => !satz.betraege.length);
