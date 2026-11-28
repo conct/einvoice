@@ -3230,6 +3230,18 @@ var hexZeichen = (hex) => {
   }
   return zeichen;
 };
+var GROSSE_BEREICHE = /* @__PURE__ */ new WeakMap();
+function zeichenFuer(karte, code) {
+  if (!karte) return void 0;
+  const direkt = karte.get(code);
+  if (direkt !== void 0) return direkt;
+  for (const bereich of GROSSE_BEREICHE.get(karte) ?? []) {
+    if (code < bereich.von || code > bereich.bis) continue;
+    const punkt = bereich.ziel + (code - bereich.von);
+    return punkt <= 1114111 ? String.fromCodePoint(punkt) : void 0;
+  }
+  return void 0;
+}
 function leseToUnicode(text2) {
   const karte = /* @__PURE__ */ new Map();
   for (const block of text2.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
@@ -3249,7 +3261,13 @@ function leseToUnicode(text2) {
       const von = parseInt(eintrag[1] ?? "0", 16);
       const bis = parseInt(eintrag[2] ?? "0", 16);
       const ziel = parseInt((eintrag[3] ?? "").slice(0, 4), 16);
-      for (let i = von; i <= bis && i - von < 8192; i += 1) {
+      if (bis - von >= 8192) {
+        const liste = GROSSE_BEREICHE.get(karte) ?? [];
+        liste.push({ von, bis, ziel });
+        GROSSE_BEREICHE.set(karte, liste);
+        continue;
+      }
+      for (let i = von; i <= bis; i += 1) {
         karte.set(i, String.fromCodePoint(ziel + (i - von)));
       }
     }
@@ -3299,11 +3317,11 @@ function entschluessle(roh, schrift) {
     let text2 = "";
     for (let i = 0; i + 1 < roh.length; i += 2) {
       const code = (roh[i] ?? 0) << 8 | (roh[i + 1] ?? 0);
-      text2 += schrift.karte?.get(code) ?? UNLESBAR;
+      text2 += zeichenFuer(schrift.karte, code) ?? UNLESBAR;
     }
     return text2;
   }
-  return roh.map((byte) => schrift.karte?.get(byte) ?? winAnsi(byte)).join("");
+  return roh.map((byte) => zeichenFuer(schrift.karte, byte) ?? winAnsi(byte)).join("");
 }
 var WIN_ANSI_80 = {
   128: "\u20AC",
@@ -5576,17 +5594,23 @@ function liesBeleg(text2, heute) {
   const istBon = istKassenbon(zeilen);
   const bonAbgeleitet = istBon ? liesKassenbon(zeilen, nimm, hinweise) : false;
   for (const zeile of zeilen) {
+    if (/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) && !FAELLIGZEILE.test(zeile)) {
+      const datum2 = datumAus(zeile);
+      if (datum2) nimm("datum", datum2, "muster", zeile);
+    }
+  }
+  for (const zeile of zeilen) {
     const nummer = zeile.match(RECHNUNGSNUMMER);
-    if (nummer?.[1]) nimm("nummer", nummer[1].replace(/[.,;]$/, ""), "muster", zeile);
+    if (nummer?.[1] && /\d/.test(nummer[1])) nimm("nummer", nummer[1].replace(/[.,;]$/, ""), "muster", zeile);
     if (FAELLIGZEILE.test(zeile)) {
       const datum2 = datumAus(zeile);
       if (datum2) nimm("faellig", datum2, "muster", zeile);
     }
-    if (DATUMSZEILE.test(zeile) && !FAELLIGZEILE.test(zeile)) {
+    if (DATUMSZEILE.test(zeile) && !FAELLIGZEILE.test(zeile) && !/(?:bestell|liefer|leistungs|auftrags)datum/i.test(zeile)) {
       const datum2 = datumAus(zeile);
       if (datum2) nimm("datum", datum2, "muster", zeile);
     }
-    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile)) {
+    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile)) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== void 0) nimm("brutto", betrag.toFixed(2), "muster", zeile);
     }
@@ -5617,7 +5641,7 @@ function liesBeleg(text2, heute) {
       break;
     }
   }
-  const ruecksendung = zeilen.slice(0, 6).map((zeile) => zeile.match(/^([^,]{3,60}),\s*([^,]+),\s*\d{5}\s+\S/)).find(
+  const ruecksendung = zeilen.slice(0, 6).map((zeile) => zeile.match(/^([^,|]{3,60})\s*[,|]\s*([^,|]+)\s*[,|]\s*\d{5}\s+\S/)).find(
     (treffer) => treffer && /(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d/i.test(treffer[2] ?? "") && !STRASSE.test(treffer[1] ?? "")
   );
   if (ruecksendung?.[1]) nimm("absender", ruecksendung[1].trim(), "muster", ruecksendung[0]);

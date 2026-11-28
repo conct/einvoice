@@ -1631,21 +1631,39 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
   const istBon = istKassenbon(zeilen);
   const bonAbgeleitet = istBon ? liesKassenbon(zeilen, nimm, hinweise) : false;
 
+  /*
+   * DAS RECHNUNGSDATUM ZUERST. Eine Rechnung von WIRmachenDRUCK nannte das
+   * Bestelldatum vor dem Rechnungsdatum, und das erste Datum gewann (Jarvis,
+   * 28.11.2026). Bestell-, Liefer- und Leistungsdatum sind nie das Datum des
+   * Belegs.
+   */
   for (const zeile of zeilen) {
+    if (/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) && !FAELLIGZEILE.test(zeile)) {
+      const datum = datumAus(zeile);
+      if (datum) nimm('datum', datum, 'muster', zeile);
+    }
+  }
+
+  for (const zeile of zeilen) {
+    /*
+     * Die Nummer muss eine Ziffer tragen: "Bei Zahlung bitte Rechnungsnummer
+     * angeben:" ergab sonst die Nummer "angeben" (WIRmachenDRUCK).
+     */
     const nummer = zeile.match(RECHNUNGSNUMMER);
-    if (nummer?.[1]) nimm('nummer', nummer[1].replace(/[.,;]$/, ''), 'muster', zeile);
+    if (nummer?.[1] && /\d/.test(nummer[1])) nimm('nummer', nummer[1].replace(/[.,;]$/, ''), 'muster', zeile);
 
     if (FAELLIGZEILE.test(zeile)) {
       const datum = datumAus(zeile);
       if (datum) nimm('faellig', datum, 'muster', zeile);
     }
 
-    if (DATUMSZEILE.test(zeile) && !FAELLIGZEILE.test(zeile)) {
+    if (DATUMSZEILE.test(zeile) && !FAELLIGZEILE.test(zeile) && !/(?:bestell|liefer|leistungs|auftrags)datum/i.test(zeile)) {
       const datum = datumAus(zeile);
       if (datum) nimm('datum', datum, 'muster', zeile);
     }
 
-    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile)) {
+    // "Rechnungsbetrag netto: 12,87" ist kein Brutto (WIRmachenDRUCK).
+    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile)) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== undefined) nimm('brutto', betrag.toFixed(2), 'muster', zeile);
     }
@@ -1703,7 +1721,8 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    */
   const ruecksendung = zeilen
     .slice(0, 6)
-    .map((zeile) => zeile.match(/^([^,]{3,60}),\s*([^,]+),\s*\d{5}\s+\S/))
+    // Auch mit senkrechtem Strich: "WIRmachenDRUCK GmbH | Illerstrasse 15 | 71522 Backnang".
+    .map((zeile) => zeile.match(/^([^,|]{3,60})\s*[,|]\s*([^,|]+)\s*[,|]\s*\d{5}\s+\S/))
     .find(
       (treffer) =>
         treffer &&

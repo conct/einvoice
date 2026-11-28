@@ -85,6 +85,31 @@ const hexZeichen = (hex: string): string => {
   return zeichen;
 };
 
+/**
+ * Bereiche, die zu gross sind, um sie Zeichen fuer Zeichen anzulegen.
+ *
+ * mPDF schreibt die ganze Tabelle als EINEN Bereich: "<0000> <FFFF> <0000>",
+ * jeder Code ist sein eigenes Zeichen. Angelegt wurde bis 5.8.4 nur bis
+ * 0x2000 - das Eurozeichen (0x20AC) lag dahinter und kam als U+FFFD
+ * (WIRmachenDRUCK-Rechnung, Jarvis, 28.11.2026). Jetzt wird beim
+ * Nachschlagen gerechnet; die Schutzgrenze gegen beschaedigte Bereiche
+ * bleibt fuer das Anlegen bestehen.
+ */
+const GROSSE_BEREICHE = new WeakMap<Map<number, string>, Array<{ von: number; bis: number; ziel: number }>>();
+
+/** Das Zeichen zu einem Code - aus der Tabelle oder einem grossen Bereich. */
+export function zeichenFuer(karte: Map<number, string> | undefined, code: number): string | undefined {
+  if (!karte) return undefined;
+  const direkt = karte.get(code);
+  if (direkt !== undefined) return direkt;
+  for (const bereich of GROSSE_BEREICHE.get(karte) ?? []) {
+    if (code < bereich.von || code > bereich.bis) continue;
+    const punkt = bereich.ziel + (code - bereich.von);
+    return punkt <= 0x10ffff ? String.fromCodePoint(punkt) : undefined;
+  }
+  return undefined;
+}
+
 export function leseToUnicode(text: string): Map<number, string> {
   const karte = new Map<number, string>();
 
@@ -107,9 +132,15 @@ export function leseToUnicode(text: string): Map<number, string> {
       const von = parseInt(eintrag[1] ?? '0', 16);
       const bis = parseInt(eintrag[2] ?? '0', 16);
       const ziel = parseInt((eintrag[3] ?? '').slice(0, 4), 16);
-      // Die Obergrenze faengt beschaedigte Bereiche ab, die sonst Speicher
-      // fressen, bevor irgendjemand den Fehler bemerkt.
-      for (let i = von; i <= bis && i - von < 0x2000; i += 1) {
+      // Grosse Bereiche werden beim Nachschlagen gerechnet, nicht angelegt -
+      // so fressen auch beschaedigte Bereiche keinen Speicher.
+      if (bis - von >= 0x2000) {
+        const liste = GROSSE_BEREICHE.get(karte) ?? [];
+        liste.push({ von, bis, ziel });
+        GROSSE_BEREICHE.set(karte, liste);
+        continue;
+      }
+      for (let i = von; i <= bis; i += 1) {
         karte.set(i, String.fromCodePoint(ziel + (i - von)));
       }
     }
@@ -225,12 +256,12 @@ function entschluessle(roh: number[], schrift: Schrift | undefined): string {
     let text = '';
     for (let i = 0; i + 1 < roh.length; i += 2) {
       const code = ((roh[i] ?? 0) << 8) | (roh[i + 1] ?? 0);
-      text += schrift.karte?.get(code) ?? UNLESBAR;
+      text += zeichenFuer(schrift.karte, code) ?? UNLESBAR;
     }
     return text;
   }
 
-  return roh.map((byte) => schrift.karte?.get(byte) ?? winAnsi(byte)).join('');
+  return roh.map((byte) => zeichenFuer(schrift.karte, byte) ?? winAnsi(byte)).join('');
 }
 
 /**

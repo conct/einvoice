@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.4
+npm install git+https://github.com/conct/einvoice.git#v5.8.5
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,24 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.5 – 28.11.2026 · Eurozeichen aus mPDF, Rechnungsdatum vor Bestelldatum
+
+Gemeldet vom Betreiber über Jarvis: eine digitale PDF-Rechnung von
+WIRmachenDRUCK (mPDF 8.2.6). Vier Fehler auf einmal.
+
+- **Eurozeichen:** mPDF schreibt die ToUnicode-Tabelle als einen einzigen
+  Bereich „<0000> <FFFF> <0000>“. Angelegt wurde nur bis 0x2000, „€“ (0x20AC)
+  kam als U+FFFD. Große Bereiche werden jetzt beim Nachschlagen gerechnet;
+  neu exportiert: `zeichenFuer(karte, code)`.
+- **Rechnungsnummer** muss eine Ziffer tragen („bitte Rechnungsnummer
+  angeben:“ ergab „angeben“).
+- **Datum:** Rechnungs-, Beleg- und Ausstellungsdatum gehen vor; Bestell-,
+  Liefer-, Leistungs- und Auftragsdatum sind nie das Belegdatum.
+- **Brutto:** „Rechnungsbetrag netto: 12,87“ ist keine Bruttozeile mehr. Die
+  15,32 werden gelesen und über Netto + Steuer geprüft.
+- **Absender:** Die Rücksendezeile darf auch mit „|“ getrennt sein
+  („WIRmachenDRUCK GmbH | Illerstraße 15 | 71522 Backnang“).
 
 ## v5.8.4 – 28.11.2026 · Spaltenprobe
 
