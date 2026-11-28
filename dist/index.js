@@ -4939,7 +4939,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const worte = rest.replace(/-?\d[\d.,]*/g, " ").replace(/\b(?:EUR|CHF|USD|GBP)\b/gi, " ").replace(/[€%*.,;:|_-]/g, " ").replace(/\b[A-Za-z]\b/g, " ").trim();
     if (worte) return;
     const betraege = (rest.match(/-?\d[\d.,]*\d|-?\d/g) ?? []).map((stueck) => betragAus(stueck)).filter((zahl5) => zahl5 !== void 0);
-    roh.push({ satz, betraege, zeile, stelle });
+    roh.push({ satz, betraege, zeile, stelle, kennung: (treffer[1] ?? "").toUpperCase() || void 0 });
   });
   if (roh.length > 1 && roh.every((satz) => !satz.betraege.length)) {
     const je = /* @__PURE__ */ new Map();
@@ -4998,6 +4998,25 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       ohneBetrag.forEach((satz, stelle) => satz.betraege.push(nachschub[stelle] ?? 0));
     }
   }
+  const gedruckt = /* @__PURE__ */ new Set();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+      const zahl5 = betragAus(treffer[1] ?? "");
+      if (zahl5 !== void 0 && zahl5 > 0) gedruckt.add(zahl5);
+    }
+  }
+  const steht = (betrag) => [...gedruckt].some((zahl5) => Math.abs(zahl5 - betrag) <= 0.02);
+  const kennungen = new Set(roh.map((satz) => satz.kennung).filter(Boolean));
+  let fremd = 0;
+  const fremdZeilen = [];
+  if (kennungen.size) {
+    for (const zeile of zeilen) {
+      const treffer = zeile.match(/^(\d{1,5},\d{2})\s*([A-Z])$/);
+      if (!treffer?.[2] || kennungen.has(treffer[2])) continue;
+      fremd = round(fremd + (betragAus(treffer[1] ?? "") ?? 0));
+      fremdZeilen.push(zeile);
+    }
+  }
   const ohneBetragTeil = roh.filter((satz) => !satz.betraege.length);
   if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
     const vorrat = /* @__PURE__ */ new Set();
@@ -5017,7 +5036,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     if (vorschlaege.every((liste) => liste.length === 1)) {
       const bekannt = roh.filter((satz) => satz.betraege.length).reduce((summe, satz) => summe + Math.max(...satz.betraege), 0);
       const gesamt = round(bekannt + vorschlaege.reduce((summe, liste) => summe + (liste[0] ?? 0), 0));
-      if ([...vorrat].some((zahl5) => Math.abs(zahl5 - gesamt) <= 0.02)) {
+      if (steht(gesamt) || fremd > 0 && steht(round(gesamt + fremd))) {
         ohneBetragTeil.forEach((satz, stelle) => satz.betraege.push(vorschlaege[stelle]?.[0] ?? 0));
       }
     }
@@ -5059,6 +5078,13 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     saetze.push({ satz: eintrag.satz, brutto, netto: errechnet, steuer: round(brutto - errechnet) });
     belegzeilen.push(eintrag.zeile);
   }
+  if (fremd > 0 && saetze.length) {
+    const summe = round(saetze.reduce((zwischen, zeile) => zwischen + zeile.brutto, 0));
+    if (!steht(summe) && steht(round(summe + fremd))) {
+      saetze.push({ satz: 0, brutto: fremd, netto: fremd, steuer: 0 });
+      belegzeilen.push(fremdZeilen.join(" | "));
+    }
+  }
   const genannt = /* @__PURE__ */ new Set();
   for (const zeile of zeilen) {
     for (const treffer of zeile.matchAll(/(\d{1,2}(?:[.,]\d{1,2})?)\s*%/g)) {
@@ -5093,6 +5119,10 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
   } else if (saetze.length && fehlendeSaetze.length) {
     hinweise.push(
       `Der Bon nennt ${fehlendeSaetze.map((satz) => satz.toFixed(2).replace(".", ",")).join(" % und ")} %, dazu wurde keine Zeile der Steuertabelle gefunden. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
+    );
+  } else if (saetze.length && fremd > 0 && !steht(round(saetze.reduce((zwischen, zeile) => zwischen + zeile.brutto, 0)))) {
+    hinweise.push(
+      `Der Bon fuehrt Posten ohne Steuersatz (${fremdZeilen.join(", ")}), und die Summe geht nicht auf. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
     );
   } else if (saetze.length) {
     const brutto = round(saetze.reduce((summe, zeile) => summe + zeile.brutto, 0));

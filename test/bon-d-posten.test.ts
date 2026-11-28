@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { liesBeleg } from '../src/parse/beleg';
+
+/*
+ * Kaufland Pirna, 02.09.2026, Bon 15645. Bezahlt 44,88 EUR. Drei Zeilen:
+ * A 19 % 23,92, B 7 % 5,96 und eine Guthabenkarte "15,00 D" - im Namen
+ * eines anderen Anbieters, ohne Umsatzsteuer, nicht in der Steuertabelle.
+ * Rohtext von CHOOZY (28.11.2026), Karten- und Terminaldaten geschwaerzt.
+ */
+const TEXT = (JSON.parse(readFileSync(new URL('./kaufland-d-posten.json', import.meta.url), 'utf8')) as string[]).join('\n');
+
+describe('Ein Bon mit einem Posten ohne Steuer', () => {
+  const befund = liesBeleg(TEXT, '2026-11-28');
+  const v = befund.vorschlag;
+
+  it('zaehlt die Guthabenkarte mit und kommt auf das Bezahlte', () => {
+    expect(v.brutto).toBe(44.88);
+    expect(v.netto).toBe(40.67);
+    expect(v.steuer).toBe(4.21);
+    expect(befund.funde.find((f) => f.feld === 'brutto')?.sicherheit).toBe('geprueft');
+  });
+
+  it('liest Nummer und Datum', () => {
+    expect(v.nummer).toBe('15645');
+    expect(v.datum).toBe('2026-09-02');
+  });
+});
+
+const VOLL = `Kaufland
+Bon: 4711
+Kasse 3
+Rueckgeld 0,00
+A 19,00% 23,92
+B 7,00% 5,96
+23,92 A
+5,96 B
+15,00 D
+44,88`;
+
+describe('Posten ohne Steuer bei vollstaendiger Tabelle', () => {
+  /* Vorher kam hier die Teilsumme 29,88 heraus - das Gefaehrlichste. */
+  it('nimmt nicht die Teilsumme ohne den D-Posten', () => {
+    const v = liesBeleg(VOLL, '2026-11-28').vorschlag;
+    expect(v.brutto).toBe(44.88);
+    expect(v.steuer).toBe(4.21);
+  });
+
+  it('nimmt weder Teilsumme noch geratene Summe, wenn nichts aufgeht', () => {
+    const v = liesBeleg(VOLL.replace('15,00 D', '9,99 D'), '2026-11-28').vorschlag;
+    expect(v.brutto).toBeUndefined();
+  });
+});

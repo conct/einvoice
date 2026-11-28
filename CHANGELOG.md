@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.2
+npm install git+https://github.com/conct/einvoice.git#v5.7.3
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,20 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.3 – 28.11.2026 · Posten ohne Steuer auf dem Bon
+
+Gemessen an einem Kaufland-Bon (Rohtext von CHOOZY): 44,88 EUR = 23,92 A
+(19 %) + 5,96 B (7 %) + 15,00 D. „D“ ist eine Guthabenkarte, verkauft im
+Namen eines anderen Anbieters, ohne Umsatzsteuer und nicht in der
+Steuertabelle.
+
+- Beträge mit einem Kennbuchstaben, den die Steuertabelle nicht führt
+  („15,00 D“), zählen als Posten zu 0 %, aber nur, wenn erst mit ihnen die
+  gedruckte Summe aufgeht. Netto und Steuer bleiben korrekt (40,67 und 4,21).
+- **Sicherer:** Gibt es solche Posten und geht die Summe auch mit ihnen nicht
+  auf, bleibt der Betrag leer. Bis 5.7.2 kam bei vollständiger A/B-Tabelle
+  die Teilsumme ohne den D-Posten heraus.
 
 ## v5.7.2 – 28.11.2026 · Abfotografierte A4-Rechnung
 

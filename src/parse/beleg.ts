@@ -557,7 +557,7 @@ function liesKassenbon(
     return zahl !== undefined && zahl > 0 ? zahl : undefined;
   };
 
-  const roh: Array<{ satz: number; betraege: number[]; zeile: string; stelle: number }> = [];
+  const roh: Array<{ satz: number; betraege: number[]; zeile: string; stelle: number; kennung?: string }> = [];
 
   zeilen.forEach((zeile, stelle) => {
     const treffer = zeile.match(BON_STEUERSATZ);
@@ -584,7 +584,7 @@ function liesKassenbon(
       .map((stueck) => betragAus(stueck))
       .filter((zahl): zahl is number => zahl !== undefined);
 
-    roh.push({ satz, betraege, zeile, stelle });
+    roh.push({ satz, betraege, zeile, stelle, kennung: (treffer[1] ?? '').toUpperCase() || undefined });
   });
 
   /*
@@ -747,6 +747,34 @@ function liesKassenbon(
    * 0,64), und die Summe aller Saetze muss als Zahl dastehen (8,00). Gibt es
    * zwei solche Betraege, bleibt es beim Hinweis.
    */
+  /*
+   * POSTEN OHNE STEUER: Kaufland kennzeichnet Guthabenkarten mit "D" - im
+   * Namen und fuer Rechnung eines anderen, ohne Umsatzsteuer, und NICHT in
+   * der Steuertabelle (CHOOZY, 28.11.2026: "15,00 D", Summe 44,88 = 23,92 A
+   * + 5,96 B + 15,00 D). Gezaehlt wird, was mit einem Kennbuchstaben steht,
+   * den die Tabelle nicht fuehrt - und nur, wenn erst damit die gedruckte
+   * Summe aufgeht.
+   */
+  const gedruckt = new Set<number>();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+      const zahl = betragAus(treffer[1] ?? '');
+      if (zahl !== undefined && zahl > 0) gedruckt.add(zahl);
+    }
+  }
+  const steht = (betrag: number) => [...gedruckt].some((zahl) => Math.abs(zahl - betrag) <= 0.02);
+  const kennungen = new Set(roh.map((satz) => satz.kennung).filter(Boolean));
+  let fremd = 0;
+  const fremdZeilen: string[] = [];
+  if (kennungen.size) {
+    for (const zeile of zeilen) {
+      const treffer = zeile.match(/^(\d{1,5},\d{2})\s*([A-Z])$/);
+      if (!treffer?.[2] || kennungen.has(treffer[2])) continue;
+      fremd = round(fremd + (betragAus(treffer[1] ?? '') ?? 0));
+      fremdZeilen.push(zeile);
+    }
+  }
+
   const ohneBetragTeil = roh.filter((satz) => !satz.betraege.length);
   if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
     const vorrat = new Set<number>();
@@ -771,7 +799,7 @@ function liesKassenbon(
         .reduce((summe, satz) => summe + Math.max(...satz.betraege), 0);
       const gesamt = round(bekannt + vorschlaege.reduce((summe, liste) => summe + (liste[0] ?? 0), 0));
 
-      if ([...vorrat].some((zahl) => Math.abs(zahl - gesamt) <= 0.02)) {
+      if (steht(gesamt) || (fremd > 0 && steht(round(gesamt + fremd)))) {
         ohneBetragTeil.forEach((satz, stelle) => satz.betraege.push(vorschlaege[stelle]?.[0] ?? 0));
       }
     }
@@ -818,6 +846,14 @@ function liesKassenbon(
     const errechnet = netto ?? round(brutto / faktor);
     saetze.push({ satz: eintrag.satz, brutto, netto: errechnet, steuer: round(brutto - errechnet) });
     belegzeilen.push(eintrag.zeile);
+  }
+
+  if (fremd > 0 && saetze.length) {
+    const summe = round(saetze.reduce((zwischen, zeile) => zwischen + zeile.brutto, 0));
+    if (!steht(summe) && steht(round(summe + fremd))) {
+      saetze.push({ satz: 0, brutto: fremd, netto: fremd, steuer: 0 });
+      belegzeilen.push(fremdZeilen.join(' | '));
+    }
   }
 
   /*
@@ -892,6 +928,20 @@ function liesKassenbon(
       `Der Bon nennt ${fehlendeSaetze.map((satz) => satz.toFixed(2).replace('.', ',')).join(' % und ')} %,`
       + ' dazu wurde keine Zeile der Steuertabelle gefunden. Der Betrag bleibt leer, damit keine Teilsumme'
       + ' in die Buchhaltung geraet.',
+    );
+  } else if (
+    saetze.length &&
+    fremd > 0 &&
+    !steht(round(saetze.reduce((zwischen, zeile) => zwischen + zeile.brutto, 0)))
+  ) {
+    /*
+     * Posten mit einem Kennbuchstaben, den die Tabelle nicht fuehrt, und die
+     * Summe geht weder mit noch ohne sie auf: Die Tabellensumme waere eine
+     * Teilsumme. Lieber leer.
+     */
+    hinweise.push(
+      `Der Bon fuehrt Posten ohne Steuersatz (${fremdZeilen.join(', ')}), und die Summe geht nicht auf.`
+      + ' Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.',
     );
   } else if (saetze.length) {
     const brutto = round(saetze.reduce((summe, zeile) => summe + zeile.brutto, 0));
