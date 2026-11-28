@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { liesBeleg } from '../src/parse/beleg';
 
 /*
@@ -87,5 +88,29 @@ gegeben
 50,00
 7,99`, '2026-11-28').vorschlag;
     expect(v.brutto).toBeUndefined();
+  });
+});
+
+/*
+ * Derselbe Beleg ungekuerzt (CHOOZY, 28.11.2026): 36 Eintraege der Erkennung,
+ * elf davon mit eigenen Zeilenumbruechen, so wie belegAusZeilen sie mit "\n"
+ * zusammenfuegt. Hier stehen zusaetzlich "Rueckgeld", "Typ / A:19,00%",
+ * "Brutto / 67,54", PLZ und Ort - und neue Lesefehler ("Besantbetrag",
+ * "67,54 ELR"). Das Ergebnis muss dasselbe bleiben.
+ */
+describe('Derselbe Tankbeleg ungekuerzt', () => {
+  const eintraege = JSON.parse(readFileSync(new URL('./shell-voll.json', import.meta.url), 'utf8')) as string[];
+  const v = liesBeleg(eintraege.join('\n'), '2026-11-28').vorschlag;
+
+  it('liest dieselben Werte wie aus dem gekuerzten Text', () => {
+    expect(v).toMatchObject({
+      nummer: '9621/015/00002',
+      datum: '2026-11-27',
+      absender: 'SHELL STATION',
+      brutto: 67.54,
+      steuer: 10.78,
+      netto: 56.76,
+      ustId: 'DE811127597',
+    });
   });
 });
