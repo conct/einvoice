@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.0
+npm install git+https://github.com/conct/einvoice.git#v5.8.1
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,14 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.1 – 28.11.2026 · Negative Zeilen in der Steuertabelle
+
+- Eine Steuerzeile darf negativ sein, etwa bei Leergutrückgabe zu 19 %
+  („B 19% -10,42 -1,98 -12,40“, Diska, Rohtext von CHOOZY). Genommen wird sie
+  nur, wenn Netto und Steuer das Brutto ergeben. Netto ist der betragsmäßig
+  größere Teil. Ergibt die ganze Tabelle nichts Positives, bleibt sie
+  unbenutzt.
 
 ## v5.8.0 – 28.11.2026 · Text und Bilder in Form-XObjects
 

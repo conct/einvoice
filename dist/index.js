@@ -5120,15 +5120,21 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
           const dritte = zahlen.find((_, k) => k !== i && k !== j && Math.abs((zahlen[k] ?? 0) - paar) <= 0.02);
           if (dritte !== void 0) {
             brutto = dritte;
-            netto = Math.max(zahlen[i] ?? 0, zahlen[j] ?? 0);
+            const a = zahlen[i] ?? 0;
+            const b = zahlen[j] ?? 0;
+            netto = Math.abs(a) >= Math.abs(b) ? a : b;
           }
         }
       }
     }
-    if (brutto <= 0) continue;
+    if (brutto === 0 || brutto < 0 && netto === void 0) continue;
     const errechnet = netto ?? round(brutto / faktor);
     saetze.push({ satz: eintrag.satz, brutto, netto: errechnet, steuer: round(brutto - errechnet) });
     belegzeilen.push(eintrag.zeile);
+  }
+  if (saetze.length && round(saetze.reduce((summe, zeile) => summe + zeile.brutto, 0)) <= 0) {
+    saetze.length = 0;
+    belegzeilen.length = 0;
   }
   if (fremd > 0 && saetze.length) {
     const summe = round(saetze.reduce((zwischen, zeile) => zwischen + zeile.brutto, 0));

@@ -859,16 +859,31 @@ function liesKassenbon(
           const dritte = zahlen.find((_, k) => k !== i && k !== j && Math.abs((zahlen[k] ?? 0) - paar) <= 0.02);
           if (dritte !== undefined) {
             brutto = dritte;
-            netto = Math.max(zahlen[i] ?? 0, zahlen[j] ?? 0);
+            // Netto ist der BETRAGSMAESSIG groessere Teil - auch bei einer
+            // negativen Zeile ("-10,42 -1,98 -12,40", Leergut).
+            const a = zahlen[i] ?? 0;
+            const b = zahlen[j] ?? 0;
+            netto = Math.abs(a) >= Math.abs(b) ? a : b;
           }
         }
       }
     }
 
-    if (brutto <= 0) continue;
+    /*
+     * NEGATIVE ZEILEN gibt es: Leergutrueckgabe zu 19 % ("B 19% -10,42 -1,98
+     * -12,40", Diska, CHOOZY, 28.11.2026). Genommen nur, wenn die Zeile
+     * rechnerisch aufgeht - Netto und Steuer ergeben das Brutto.
+     */
+    if (brutto === 0 || (brutto < 0 && netto === undefined)) continue;
     const errechnet = netto ?? round(brutto / faktor);
     saetze.push({ satz: eintrag.satz, brutto, netto: errechnet, steuer: round(brutto - errechnet) });
     belegzeilen.push(eintrag.zeile);
+  }
+
+  /* Ein Bon, der insgesamt nichts kostet oder erstattet, ist kein Fall fuer die Tabelle. */
+  if (saetze.length && round(saetze.reduce((summe, zeile) => summe + zeile.brutto, 0)) <= 0) {
+    saetze.length = 0;
+    belegzeilen.length = 0;
   }
 
   if (fremd > 0 && saetze.length) {
