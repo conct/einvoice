@@ -1065,7 +1065,48 @@ function liesKassenbon(
     const groesser = ausSumme
       ? []
       : [...vorkommen].filter(([zahl, anzahl]) => anzahl >= 2 && zahl > betrag + 0.02).map(([zahl]) => zahl);
-    if (groesser.length) {
+    /*
+     * DIE SPALTENPROBE - nur, wenn die Gegenprobe angeschlagen hat. Viertes
+     * Foto des Netto-Bons (CHOOZY, 28.11.2026): "7%" als "78" verlesen, aber
+     * alle sechs Zahlen der Tabelle stehen da. Gesucht werden Dreiergruppen
+     * Netto + Steuer = Brutto, deren Steuer GENAU 7 % oder 19 % des Netto ist
+     * (22,84 + 4,34 = 27,18; 11,16 + 0,78 = 11,94). Die Summe ALLER solchen
+     * Gruppen muss die mehrfach gedruckte Zahl treffen (39,12).
+     */
+    const spalten = (() => {
+      if (!groesser.length) return undefined;
+      const ziel = Math.max(...groesser);
+      const zahlen = [...gedruckt];
+      const gruppen = new Map<number, { netto: number; steuer: number }>();
+      for (const n of zahlen) {
+        for (const s of zahlen) {
+          if (s >= n || ![7, 19].some((satz) => Math.abs(round((n * satz) / 100) - s) <= 0.01)) continue;
+          const b = round(n + s);
+          if (gedruckt.has(b) && !gruppen.has(b)) gruppen.set(b, { netto: n, steuer: s });
+        }
+      }
+      const summe = round([...gruppen.keys()].reduce((zwischen, b) => zwischen + b, 0));
+      if (gruppen.size < 1 || Math.abs(summe - ziel) > 0.02) return undefined;
+      const werte = [...gruppen.values()];
+      return {
+        brutto: ziel,
+        netto: round(werte.reduce((zwischen, g) => zwischen + g.netto, 0)),
+        steuer: round(werte.reduce((zwischen, g) => zwischen + g.steuer, 0)),
+        teile: [...gruppen.keys()],
+      };
+    })();
+
+    if (spalten) {
+      const beleg = spalten.teile.map((b) => b.toFixed(2).replace('.', ',')).join(' + ');
+      nimm('brutto', spalten.brutto.toFixed(2), 'muster', beleg);
+      nimm('netto', spalten.netto.toFixed(2), 'muster', beleg);
+      nimm('steuer', spalten.steuer.toFixed(2), 'muster', beleg);
+      abgeleitet = true;
+      hinweise.push(
+        `Betrag aus den Spalten der Steuertabelle: ${beleg} = ${spalten.brutto.toFixed(2).replace('.', ',')}.`
+        + ' Ein Steuersatz war nicht lesbar; bitte mit dem Bon vergleichen.',
+      );
+    } else if (groesser.length) {
       hinweise.push(
         `Die Steuertabelle ergibt ${betrag.toFixed(2).replace('.', ',')}, aber ${groesser
           .map((zahl) => zahl.toFixed(2).replace('.', ','))

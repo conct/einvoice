@@ -5294,7 +5294,38 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       }
     }
     const groesser = ausSumme ? [] : [...vorkommen].filter(([zahl5, anzahl]) => anzahl >= 2 && zahl5 > betrag + 0.02).map(([zahl5]) => zahl5);
-    if (groesser.length) {
+    const spalten = (() => {
+      if (!groesser.length) return void 0;
+      const ziel = Math.max(...groesser);
+      const zahlen = [...gedruckt];
+      const gruppen = /* @__PURE__ */ new Map();
+      for (const n of zahlen) {
+        for (const s of zahlen) {
+          if (s >= n || ![7, 19].some((satz) => Math.abs(round(n * satz / 100) - s) <= 0.01)) continue;
+          const b = round(n + s);
+          if (gedruckt.has(b) && !gruppen.has(b)) gruppen.set(b, { netto: n, steuer: s });
+        }
+      }
+      const summe = round([...gruppen.keys()].reduce((zwischen, b) => zwischen + b, 0));
+      if (gruppen.size < 1 || Math.abs(summe - ziel) > 0.02) return void 0;
+      const werte = [...gruppen.values()];
+      return {
+        brutto: ziel,
+        netto: round(werte.reduce((zwischen, g) => zwischen + g.netto, 0)),
+        steuer: round(werte.reduce((zwischen, g) => zwischen + g.steuer, 0)),
+        teile: [...gruppen.keys()]
+      };
+    })();
+    if (spalten) {
+      const beleg2 = spalten.teile.map((b) => b.toFixed(2).replace(".", ",")).join(" + ");
+      nimm("brutto", spalten.brutto.toFixed(2), "muster", beleg2);
+      nimm("netto", spalten.netto.toFixed(2), "muster", beleg2);
+      nimm("steuer", spalten.steuer.toFixed(2), "muster", beleg2);
+      abgeleitet = true;
+      hinweise.push(
+        `Betrag aus den Spalten der Steuertabelle: ${beleg2} = ${spalten.brutto.toFixed(2).replace(".", ",")}. Ein Steuersatz war nicht lesbar; bitte mit dem Bon vergleichen.`
+      );
+    } else if (groesser.length) {
       hinweise.push(
         `Die Steuertabelle ergibt ${betrag.toFixed(2).replace(".", ",")}, aber ${groesser.map((zahl5) => zahl5.toFixed(2).replace(".", ",")).join(" und ")} steht mehrfach auf dem Bon. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
       );

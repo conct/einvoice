@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.3
+npm install git+https://github.com/conct/einvoice.git#v5.8.4
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,18 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.4 – 28.11.2026 · Spaltenprobe
+
+Viertes Foto des Netto-Bons (CHOOZY): „7%“ als „78“ verlesen, aber alle
+sechs Zahlen der Steuertabelle stehen im Text.
+
+- Hat die Gegenprobe angeschlagen, sucht der Leser Dreiergruppen
+  Netto + Steuer = Brutto, deren Steuer genau 7 % oder 19 % des Netto ist.
+  Trifft die Summe aller Gruppen die mehrfach gedruckte Zahl, gilt sie
+  (Brutto `muster`, mit Hinweis). Fehlt eine Spaltenzahl, bleibt es leer.
+- Das zweite Netto-Foto, bisher absichtlich leer, ergibt damit ebenfalls
+  39,12.
 
 ## v5.8.3 – 28.11.2026 · IBAN nur aus IBAN-Ländern, verirrte Ziffer vor dem Satz
 

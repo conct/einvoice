@@ -15,9 +15,21 @@ const TEXT = (JSON.parse(readFileSync(new URL('./netto-steuer-am-satz.json', imp
 describe('Ein Bon mit Steuer neben dem Satz und verlesener Zeile', () => {
   const befund = liesBeleg(TEXT, '2026-11-28');
 
-  it('nimmt keine Teilsumme, solange die gedruckte Summe groesser ist', () => {
-    expect(befund.vorschlag.brutto).toBeUndefined();
-    expect(befund.hinweise.join(' ')).toMatch(/39,12 steht mehrfach/);
+  /*
+   * Seit 5.8.4: Die Tabelle allein gaebe 27,18 - die Gegenprobe haelt das
+   * an. Alle sechs Spaltenzahlen stehen aber im Text, und ihre Gruppen
+   * ergeben genau die mehrfach gedruckte 39,12 (Spaltenprobe).
+   */
+  it('nimmt keine Teilsumme, sondern die Summe aus den Spalten', () => {
+    expect(befund.vorschlag).toMatchObject({ brutto: 39.12, netto: 34, steuer: 5.12 });
+    expect(befund.funde.find((f) => f.feld === 'brutto')?.sicherheit).toBe('muster');
+    expect(befund.hinweise.join(' ')).toMatch(/Spalten der Steuertabelle/);
+  });
+
+  it('bleibt leer, wenn eine Spaltenzahl fehlt', () => {
+    const ohne = liesBeleg(TEXT.replace('\n11,94\n', '\n'), '2026-11-28');
+    expect(ohne.vorschlag.brutto).toBeUndefined();
+    expect(ohne.hinweise.join(' ')).toMatch(/39,12 steht mehrfach/);
   });
 
   it('liest trotzdem Datum und Absender', () => {
@@ -65,5 +77,20 @@ describe('Der dritte Netto-Bon', () => {
 
   it('macht aus der Kartenkennung keine IBAN', () => {
     expect(v.iban).toBeUndefined();
+  });
+});
+
+/*
+ * Viertes Foto desselben Bons, mit dem Fuss (CHOOZY, 28.11.2026): "7%" als
+ * "B 78" verlesen. Die Bonnummer bleibt leer - "4752 002 0684 6400391" steht
+ * ohne Beschriftung da, und raten waere schlimmer als nichts.
+ */
+describe('Das vierte Netto-Foto', () => {
+  const vierter = (JSON.parse(readFileSync(new URL('./netto-fuss.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(vierter, '2026-11-28').vorschlag;
+
+  it('kommt ueber die Spalten auf 39,12', () => {
+    expect(v).toMatchObject({ brutto: 39.12, netto: 34, steuer: 5.12, datum: '2026-11-04' });
+    expect(v.nummer).toBeUndefined();
   });
 });
