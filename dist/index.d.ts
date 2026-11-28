@@ -1282,6 +1282,158 @@ declare function liefereBreiten(doc: PDFDocument, seite: number): Map<string, Br
  */
 declare function laufbreite(stuecke: (number[] | number)[], breiten: Breiten | undefined, groesse: number, zeichenabstand?: number, wortabstand?: number, streckung?: number): number;
 
+/**
+ * Die Bilder einer Seite herausloesen - fuer die Texterkennung.
+ *
+ * ## Warum das noetig ist
+ *
+ * Ein eingescanntes Blatt enthaelt keinen Text, sondern ein Bild davon. Die
+ * Texterkennung braucht dieses Bild, und aus einem PDF kommt man nur an zwei
+ * Wegen daran: die Seite rastern - was einen vollstaendigen PDF-Zeichner
+ * verlangt - oder die eingebetteten Bilder herausnehmen. Bei einem Scan ist
+ * das zweite nicht nur billiger, sondern besser.
+ *
+ * ## Was ein Scanner tatsaechlich ablegt
+ *
+ * Nachgemessen an einem Canon iR-ADV: eine gemischte Rasterdatei. Ein
+ * ganzseitiges JPEG traegt die Gestaltung - gruene Balken, Logo -, aber der
+ * Text darin ist ausgewaschen und nicht zu lesen. Der Text steckt daneben in
+ * einer faxcodierten Bildmaske, schwarz auf weiss.
+ *
+ * Deshalb wird die **Maske bevorzugt**: Sie ist das bessere Futter fuer die
+ * Erkennung als die zusammengesetzte Seite, weil ihr das Hintergrundrauschen
+ * fehlt. Wer stattdessen das JPEG nimmt, bekommt nichts zurueck und weiss
+ * nicht, ob das Blatt leer war oder der Leser versagt hat.
+ */
+type Bildart = 'jpeg' | 'png';
+interface Seitenbild {
+    /** Der Name der Ressource im Dokument, etwa "Obj9". */
+    name: string;
+    art: Bildart;
+    bytes: Uint8Array;
+    breite: number;
+    hoehe: number;
+    /**
+     * Eine Bildmaske - reiner Schwarzweissanteil, meist die Textebene eines
+     * Scans. Sie hat Vorrang vor dem Hintergrundbild.
+     */
+    istMaske: boolean;
+    /** Anteil der Seitenflaeche, den das Bild bedeckt - grob ueber die Masse. */
+    deckung: number;
+}
+/**
+ * Alle Bilder einer Seite, in der Reihenfolge ihrer Eignung fuer die Erkennung.
+ *
+ * Ganzseitige Masken zuerst, dann ganzseitige Bilder, dann der Rest. Wer die
+ * Liste von vorn abarbeitet, gibt der Erkennung zuerst das, worauf am ehesten
+ * Text steht.
+ */
+declare function liesSeitenbilder(bytes: Uint8Array, seite?: number): Promise<Seitenbild[]>;
+/** Ein Bild, das nicht herausgegeben wird - mit dem Grund, ehrlich statt still. */
+interface AusgelassenesBild {
+    name: string;
+    grund: string;
+}
+interface Seitenauszug {
+    /** Seitennummer, ab 1. */
+    seite: number;
+    /** Die verwertbaren Bilder, das geeignetste zuerst. */
+    bilder: Seitenbild[];
+    /**
+     * Bilder, die es auf der Seite gibt, die aber nicht herauskommen - etwa
+     * Fax-Gruppe 3, JPEG 2000 oder JBIG2. Steht hier etwas und ist `bilder`
+     * leer, kann die Anwendung dem Menschen sagen, warum nichts gelesen wurde.
+     */
+    ausgelassen: AusgelassenesBild[];
+}
+/**
+ * Die Bilder ALLER Seiten - fuer gescannte Belege mit mehreren Blaettern.
+ *
+ * Reines JavaScript ohne Rendern: Es werden nur die eingebetteten Bilddaten
+ * herausgeholt (JPEG unveraendert, Fax-Gruppe 4 und 8-Bit-Graustufen als
+ * PNG). Laeuft damit auch in React Native unter Hermes. Gewuenscht von
+ * CHOOZY (28.11.2026) fuer Edeka-Belege, die als reiner Scan kommen.
+ */
+declare function alleSeitenbilder(bytes: Uint8Array): Promise<Seitenauszug[]>;
+
+/**
+ * CCITT-Gruppe-4-Faxbilder entschluesseln (ITU-T T.6).
+ *
+ * ## Warum das hier steht
+ *
+ * Ein am Buerokopierer eingescanntes Blatt enthaelt keinen Text, sondern ein
+ * Bild davon - lesbar nur mit Texterkennung. Und die braucht ein Bild.
+ *
+ * Nachgemessen an einem Scan aus einem Canon iR-ADV: Die Datei ist eine
+ * gemischte Rasterdatei. Der ganzseitige JPEG-Hintergrund traegt die
+ * Gestaltung - gruene Balken, Logo - aber **kein lesbares Wort**; der Text
+ * steckt in einer 1888 x 2632 grossen Bildmaske daneben, faxcodiert. Wer nur
+ * das JPEG an die Texterkennung gibt, bekommt nichts zurueck und weiss nicht
+ * warum.
+ *
+ * Die Maske allein ist sogar das bessere Futter als eine zusammengesetzte
+ * Seite: reines Schwarz auf Weiss, ohne Hintergrundrauschen.
+ *
+ * ## Warum selbst geschrieben
+ *
+ * Weil es sonst nichts kostet. Der Kern kommt ohne Abhaengigkeiten aus, und
+ * derselbe Entschluesseler laeuft danach im Browser, in der App und in Node.
+ * Eine Bibliothek dafuer waere auf jeder der drei Plattformen eine eigene
+ * Frage gewesen.
+ *
+ * ## Was er kann und was nicht
+ *
+ * Nur K < 0, also reines zweidimensionales Gruppe-4. Das ist es, was Scanner
+ * in PDF legen. Gruppe 3 (K >= 0) mit seinen Zeilensynchronisationen kommt
+ * dort praktisch nicht vor und wird abgewiesen statt halb versucht.
+ */
+interface CcittAngaben {
+    /** Bildbreite in Bildpunkten - im PDF die Angabe `Columns`. */
+    breite: number;
+    /** Bildhoehe. Fehlt sie, wird gelesen, bis die Daten enden. */
+    hoehe?: number;
+    /**
+     * Ist eine Eins schwarz? Im PDF `BlackIs1`, Vorgabe falsch.
+     *
+     * Die Vorgabe dreht die Bedeutung um: Ohne die Angabe steht die Null fuer
+     * Schwarz. Das Ergebnis dieser Datei ist davon unberuehrt - sie liefert
+     * immer 1 fuer Schwarz -, aber wer die Rohbits selbst deutet, faellt darauf
+     * herein.
+     */
+    schwarzIstEins?: boolean;
+}
+interface Fehlerbild {
+    breite: number;
+    hoehe: number;
+    /** Ein Byte je Bildpunkt: 0 = weiss, 1 = schwarz. */
+    punkte: Uint8Array;
+    /** Zeilen, die vorzeitig abbrachen - ein Mass fuer die Verlaesslichkeit. */
+    gestoerteZeilen: number;
+}
+/**
+ * Entschluesselt ein Gruppe-4-Bild.
+ *
+ * Das Verfahren arbeitet zeilenweise gegen die Zeile darueber: Statt jeden
+ * Bildpunkt zu nennen, beschreibt es, wo sich die Farbwechsel gegenueber der
+ * Vorzeile verschieben. Die gedachte Zeile ueber der ersten ist ganz weiss.
+ *
+ * Gespeichert wird je Zeile nur die Liste der Wechselstellen. Das ist nicht
+ * nur sparsam, sondern die Form, in der das Verfahren selbst denkt - mit
+ * einem Punktfeld waere jede Suche nach dem naechsten Wechsel eine Schleife.
+ */
+declare function entschluesseleCcitt(daten: Uint8Array, angaben: CcittAngaben): Fehlerbild;
+
+/**
+ * Baut ein PNG aus einem Byte je Bildpunkt, 0 bis 255 in Grau.
+ *
+ * Jede Zeile bekommt ein fuehrendes Nullbyte - die Filterart "keine". PNG
+ * erlaubt je Zeile eine andere Vorhersage, was Platz spart; darauf zu
+ * verzichten kostet hier nichts, weil danach ohnehin komprimiert wird.
+ */
+declare function alsGraustufenPng(breite: number, hoehe: number, grau: Uint8Array): Uint8Array;
+/** Eine Faxmaske in Graustufen: 1 bedeutet schwarz. */
+declare function maskeAlsGrau(punkte: Uint8Array): Uint8Array;
+
 interface Kassenbonsatz {
     satz: number;
     brutto: number;
@@ -1589,4 +1741,4 @@ declare function buildInvoiceXml(invoice: Invoice): {
     filename: string;
 };
 
-export { A4, BUNDLED_SPECIFICATIONS, type Beschriftung, type Beschriftungen, type Breiten, type Briefpapier, type CiiOptions, DEFAULT_THEME, EAS, EInvoiceError, type EInvoiceErrorCode, type FacturXConformanceLevel, type Farbe, type Flaeche, type Folgeart, INVOICE_TYPE_CODES, Invoice, InvoiceInput, type InvoiceTotals, type InvoiceTypeCode, IsoDate, type Kassenbondaten, type Kassenbonsatz, type Kassenbonzahlung, type Kennzahlenstellung, type Kreis, Line, MAX_SCHRIFT_BYTES, PAYMENT_MEANS, PROFILE_ID, type PaymentMeansCode, type PdfText, type Pfad, RECHNUNGSZEICHEN, type RenderAssets, type RenderOptions, type RenderResult, STANDARD_BESCHRIFTUNGEN, type Schriftbefund, type Schriftmangel, type SpecificationAge, type SpecificationEntry, SpecificationError, type SpecificationSet, type Strich, type Textlauf, type Textseite, type Textstueck, type Textzeile, type Theme, UNIT, type UblOptions, type UnitCode, VAT_CATEGORY, Vat, type VatBreakdownEntry, type VatCategoryCode, type Vorlagenbefund, type Waehrungsdarstellung, type Wert, XmlWriter, type XmpOptions, ZERO_RATE_CATEGORIES, type Zeichenbefund, Zeichenpruefung, ZeichenvorratFehler, activeSpecifications, alsHex, alsSvg, beschriftungenMit, buildCii, buildInvoiceXml, buildUbl, buildXmp, computeTotals, decimal, escapeXml, familienkern, farbeAusHex, folgedokument, formatAmount, formatQuantity, fromBase64, istBrauchbareBeschriftung, istKassenbonCode, istKleinunternehmerRechnung, istPng, kennzahlenrahmen, laufbreite, leseInhalt, liefereBreiten, liesKassenbonCode, liesPdfText, lineNetAmount, nurAbweichungen, ohneUnsichtbare, parseSpecificationSet, pngFarbtyp, pruefeSchrift, pruefeSchriftpaar, renderZugferdPdf, resetSpecifications, round, sanitizeXmlText, schriftenImBriefkopf, schriftmangelText, seiteninhalt, setActiveSpecifications, setzeMitVorlagenschrift, specificationAge, sum, summarizeTotals, themaMitAkzent, toBase64, utf8Decode, utf8Encode, waehrungszeichen, wrapText, xmpDate, zeichneBriefpapier };
+export { A4, type AusgelassenesBild, BUNDLED_SPECIFICATIONS, type Beschriftung, type Beschriftungen, type Bildart, type Breiten, type Briefpapier, type CcittAngaben, type CiiOptions, DEFAULT_THEME, EAS, EInvoiceError, type EInvoiceErrorCode, type FacturXConformanceLevel, type Farbe, type Fehlerbild, type Flaeche, type Folgeart, INVOICE_TYPE_CODES, Invoice, InvoiceInput, type InvoiceTotals, type InvoiceTypeCode, IsoDate, type Kassenbondaten, type Kassenbonsatz, type Kassenbonzahlung, type Kennzahlenstellung, type Kreis, Line, MAX_SCHRIFT_BYTES, PAYMENT_MEANS, PROFILE_ID, type PaymentMeansCode, type PdfText, type Pfad, RECHNUNGSZEICHEN, type RenderAssets, type RenderOptions, type RenderResult, STANDARD_BESCHRIFTUNGEN, type Schriftbefund, type Schriftmangel, type Seitenauszug, type Seitenbild, type SpecificationAge, type SpecificationEntry, SpecificationError, type SpecificationSet, type Strich, type Textlauf, type Textseite, type Textstueck, type Textzeile, type Theme, UNIT, type UblOptions, type UnitCode, VAT_CATEGORY, Vat, type VatBreakdownEntry, type VatCategoryCode, type Vorlagenbefund, type Waehrungsdarstellung, type Wert, XmlWriter, type XmpOptions, ZERO_RATE_CATEGORIES, type Zeichenbefund, Zeichenpruefung, ZeichenvorratFehler, activeSpecifications, alleSeitenbilder, alsGraustufenPng, alsHex, alsSvg, beschriftungenMit, buildCii, buildInvoiceXml, buildUbl, buildXmp, computeTotals, decimal, entschluesseleCcitt, escapeXml, familienkern, farbeAusHex, folgedokument, formatAmount, formatQuantity, fromBase64, istBrauchbareBeschriftung, istKassenbonCode, istKleinunternehmerRechnung, istPng, kennzahlenrahmen, laufbreite, leseInhalt, liefereBreiten, liesKassenbonCode, liesPdfText, liesSeitenbilder, lineNetAmount, maskeAlsGrau, nurAbweichungen, ohneUnsichtbare, parseSpecificationSet, pngFarbtyp, pruefeSchrift, pruefeSchriftpaar, renderZugferdPdf, resetSpecifications, round, sanitizeXmlText, schriftenImBriefkopf, schriftmangelText, seiteninhalt, setActiveSpecifications, setzeMitVorlagenschrift, specificationAge, sum, summarizeTotals, themaMitAkzent, toBase64, utf8Decode, utf8Encode, waehrungszeichen, wrapText, xmpDate, zeichneBriefpapier };

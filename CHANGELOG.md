@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.6.5
+npm install git+https://github.com/conct/einvoice.git#v5.7.0
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,25 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.0 – 28.11.2026 · Seitenbilder aus gescannten PDFs
+
+Wunsch aus CHOOZY: Edeka-Belege kommen als PDF, das nur ein Bild enthält.
+Für die Texterkennung des Geräts braucht es dieses Bild.
+
+- Neu: `alleSeitenbilder(bytes)` liefert je Seite die eingebetteten Bilder,
+  das geeignetste zuerst, und die **ausgelassenen** mit Grund
+  (`{ seite, bilder, ausgelassen }`). Steht etwas in `ausgelassen` und ist
+  `bilder` leer, kann die Anwendung sagen, warum nichts gelesen wurde.
+- Neu: `liesSeitenbilder(bytes, seite)` für eine Seite,
+  `entschluesseleCcitt`, `alsGraustufenPng`, `maskeAlsGrau`.
+- Herausgegeben werden: JPEG unverändert (auch hinter Flate verschachtelt),
+  Fax Gruppe 4 und 8-Bit-Graustufen als PNG. Die Textmaske eines Scans hat
+  Vorrang vor dem Hintergrundbild. Fax Gruppe 3, JPEG 2000, JBIG2 und
+  Farbbilder ohne Kompression werden ausgelassen und gemeldet.
+- Reines JavaScript ohne Rendern, läuft unter Hermes (React Native).
+- Übernommen aus Rechnungswerk, wo es seit November in der App läuft
+  (Scans eines Canon iR-ADV).
 
 ## v5.6.5 – 28.11.2026 · Bon mit Punkt als Dezimalzeichen
 

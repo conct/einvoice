@@ -57,6 +57,17 @@ export {
   type Wert,
 } from './parse/pdf-text';
 export { laufbreite, liefereBreiten, type Breiten } from './parse/pdf-breiten';
+// Bilder aus gescannten PDFs - fuer die Texterkennung des Geraets, ohne Rendern.
+export {
+  alleSeitenbilder,
+  liesSeitenbilder,
+  type AusgelassenesBild,
+  type Bildart,
+  type Seitenauszug,
+  type Seitenbild,
+} from './parse/seitenbilder';
+export { entschluesseleCcitt, type CcittAngaben, type Fehlerbild } from './parse/ccitt';
+export { alsGraustufenPng, maskeAlsGrau } from './parse/png-grau';
 
 export { extractAttachments, extractInvoiceXml, type ExtractedAttachment } from './parse/extract';
 export {

@@ -3640,8 +3640,571 @@ function zuZeilen(stuecke) {
   return zeilen.filter((zeile) => zeile.text.length > 0);
 }
 
+// src/parse/seitenbilder.ts
+import { unzlibSync } from "fflate";
+import { PDFArray as PDFArray3, PDFBool, PDFDict as PDFDict4, PDFDocument as PDFDocument4, PDFName as PDFName5, PDFNumber as PDFNumber4, PDFRawStream as PDFRawStream2 } from "pdf-lib";
+
+// src/parse/ccitt.ts
+var WEISS_ENDE = {
+  "00110101": 0,
+  "000111": 1,
+  "0111": 2,
+  "1000": 3,
+  "1011": 4,
+  "1100": 5,
+  "1110": 6,
+  "1111": 7,
+  "10011": 8,
+  "10100": 9,
+  "00111": 10,
+  "01000": 11,
+  "001000": 12,
+  "000011": 13,
+  "110100": 14,
+  "110101": 15,
+  "101010": 16,
+  "101011": 17,
+  "0100111": 18,
+  "0001100": 19,
+  "0001000": 20,
+  "0010111": 21,
+  "0000011": 22,
+  "0000100": 23,
+  "0101000": 24,
+  "0101011": 25,
+  "0010011": 26,
+  "0100100": 27,
+  "0011000": 28,
+  "00000010": 29,
+  "00000011": 30,
+  "00011010": 31,
+  "00011011": 32,
+  "00010010": 33,
+  "00010011": 34,
+  "00010100": 35,
+  "00010101": 36,
+  "00010110": 37,
+  "00010111": 38,
+  "00101000": 39,
+  "00101001": 40,
+  "00101010": 41,
+  "00101011": 42,
+  "00101100": 43,
+  "00101101": 44,
+  "00000100": 45,
+  "00000101": 46,
+  "00001010": 47,
+  "00001011": 48,
+  "01010010": 49,
+  "01010011": 50,
+  "01010100": 51,
+  "01010101": 52,
+  "00100100": 53,
+  "00100101": 54,
+  "01011000": 55,
+  "01011001": 56,
+  "01011010": 57,
+  "01011011": 58,
+  "01001010": 59,
+  "01001011": 60,
+  "00110010": 61,
+  "00110011": 62,
+  "00110100": 63
+};
+var WEISS_ZUSATZ = {
+  "11011": 64,
+  "10010": 128,
+  "010111": 192,
+  "0110111": 256,
+  "00110110": 320,
+  "00110111": 384,
+  "01100100": 448,
+  "01100101": 512,
+  "01101000": 576,
+  "01100111": 640,
+  "011001100": 704,
+  "011001101": 768,
+  "011010010": 832,
+  "011010011": 896,
+  "011010100": 960,
+  "011010101": 1024,
+  "011010110": 1088,
+  "011010111": 1152,
+  "011011000": 1216,
+  "011011001": 1280,
+  "011011010": 1344,
+  "011011011": 1408,
+  "010011000": 1472,
+  "010011001": 1536,
+  "010011010": 1600,
+  "011000": 1664,
+  "010011011": 1728
+};
+var SCHWARZ_ENDE = {
+  "0000110111": 0,
+  "010": 1,
+  "11": 2,
+  "10": 3,
+  "011": 4,
+  "0011": 5,
+  "0010": 6,
+  "00011": 7,
+  "000101": 8,
+  "000100": 9,
+  "0000100": 10,
+  "0000101": 11,
+  "0000111": 12,
+  "00000100": 13,
+  "00000111": 14,
+  "000011000": 15,
+  "0000010111": 16,
+  "0000011000": 17,
+  "0000001000": 18,
+  "00001100111": 19,
+  "00001101000": 20,
+  "00001101100": 21,
+  "00000110111": 22,
+  "00000101000": 23,
+  "00000010111": 24,
+  "00000011000": 25,
+  "000011001010": 26,
+  "000011001011": 27,
+  "000011001100": 28,
+  "000011001101": 29,
+  "000001101000": 30,
+  "000001101001": 31,
+  "000001101010": 32,
+  "000001101011": 33,
+  "000011010010": 34,
+  "000011010011": 35,
+  "000011010100": 36,
+  "000011010101": 37,
+  "000011010110": 38,
+  "000011010111": 39,
+  "000001101100": 40,
+  "000001101101": 41,
+  "000011011010": 42,
+  "000011011011": 43,
+  "000001010100": 44,
+  "000001010101": 45,
+  "000001010110": 46,
+  "000001010111": 47,
+  "000001100100": 48,
+  "000001100101": 49,
+  "000001010010": 50,
+  "000001010011": 51,
+  "000000100100": 52,
+  "000000110111": 53,
+  "000000111000": 54,
+  "000000100111": 55,
+  "000000101000": 56,
+  "000001011000": 57,
+  "000001011001": 58,
+  "000000101011": 59,
+  "000000101100": 60,
+  "000001011010": 61,
+  "000001100110": 62,
+  "000001100111": 63
+};
+var SCHWARZ_ZUSATZ = {
+  "0000001111": 64,
+  "000011001000": 128,
+  "000011001001": 192,
+  "000001011011": 256,
+  "000000110011": 320,
+  "000000110100": 384,
+  "000000110101": 448,
+  "0000001101100": 512,
+  "0000001101101": 576,
+  "0000001001010": 640,
+  "0000001001011": 704,
+  "0000001001100": 768,
+  "0000001001101": 832,
+  "0000001110010": 896,
+  "0000001110011": 960,
+  "0000001110100": 1024,
+  "0000001110101": 1088,
+  "0000001110110": 1152,
+  "0000001110111": 1216,
+  "0000001010010": 1280,
+  "0000001010011": 1344,
+  "0000001010100": 1408,
+  "0000001010101": 1472,
+  "0000001011010": 1536,
+  "0000001011011": 1600,
+  "0000001100100": 1664,
+  "0000001100101": 1728
+};
+var GEMEINSAM_ZUSATZ = {
+  "00000001000": 1792,
+  "00000001100": 1856,
+  "00000001101": 1920,
+  "000000010010": 1984,
+  "000000010011": 2048,
+  "000000010100": 2112,
+  "000000010101": 2176,
+  "000000010110": 2240,
+  "000000010111": 2304,
+  "000000011100": 2368,
+  "000000011101": 2432,
+  "000000011110": 2496,
+  "000000011111": 2560
+};
+var MAX_KODELAENGE = 14;
+var Bitstrom = class {
+  constructor(daten) {
+    this.daten = daten;
+    this.stelle = 0;
+  }
+  get amEnde() {
+    return this.stelle >= this.daten.length * 8;
+  }
+  naechstesBit() {
+    const byte = this.daten[this.stelle >> 3] ?? 0;
+    const bit = byte >> 7 - (this.stelle & 7) & 1;
+    this.stelle += 1;
+    return bit;
+  }
+  /** Setzt den Lesezeiger zurueck - noetig, wenn ein Kode nicht aufgeht. */
+  zurueck(bits) {
+    this.stelle -= bits;
+  }
+};
+function leseLauf(strom, schwarz) {
+  let summe = 0;
+  for (let runde = 0; runde < 64; runde += 1) {
+    let kode = "";
+    let gefunden;
+    while (kode.length < MAX_KODELAENGE) {
+      if (strom.amEnde) return void 0;
+      kode += String(strom.naechstesBit());
+      const ende = schwarz ? SCHWARZ_ENDE[kode] : WEISS_ENDE[kode];
+      if (ende !== void 0) return summe + ende;
+      const zusatz = (schwarz ? SCHWARZ_ZUSATZ[kode] : WEISS_ZUSATZ[kode]) ?? GEMEINSAM_ZUSATZ[kode];
+      if (zusatz !== void 0) {
+        gefunden = zusatz;
+        break;
+      }
+    }
+    if (gefunden === void 0) return void 0;
+    summe += gefunden;
+  }
+  return void 0;
+}
+function entschluesseleCcitt(daten, angaben) {
+  const breite = angaben.breite;
+  const strom = new Bitstrom(daten);
+  const zeilen = [];
+  let vorzeile = [];
+  let gestoerteZeilen = 0;
+  const hoechstens = angaben.hoehe ?? 1e5;
+  for (let zeile = 0; zeile < hoechstens; zeile += 1) {
+    if (strom.amEnde) break;
+    const wechsel = [];
+    let a0 = -1;
+    let schwarz = false;
+    let gestoert = false;
+    while (a0 < breite) {
+      let b1 = breite;
+      let b2 = breite;
+      for (let i = 0; i < vorzeile.length; i += 1) {
+        const stelle = vorzeile[i];
+        if (stelle > a0 && i % 2 === (schwarz ? 1 : 0)) {
+          b1 = stelle;
+          b2 = vorzeile[i + 1] ?? breite;
+          break;
+        }
+      }
+      const modus = leseModus(strom);
+      if (!modus) {
+        gestoert = true;
+        break;
+      }
+      if (modus.art === "ende") {
+        gestoert = wechsel.length === 0;
+        break;
+      }
+      if (modus.art === "pass") {
+        a0 = b2;
+        continue;
+      }
+      if (modus.art === "senkrecht") {
+        const a12 = Math.max(0, Math.min(breite, b1 + modus.versatz));
+        wechsel.push(a12);
+        a0 = a12;
+        schwarz = !schwarz;
+        continue;
+      }
+      const erster = leseLauf(strom, schwarz);
+      const zweiter = leseLauf(strom, !schwarz);
+      if (erster === void 0 || zweiter === void 0) {
+        gestoert = true;
+        break;
+      }
+      const anfang = a0 < 0 ? 0 : a0;
+      const a1 = Math.min(breite, anfang + erster);
+      const a2 = Math.min(breite, a1 + zweiter);
+      wechsel.push(a1, a2);
+      a0 = a2;
+    }
+    if (gestoert) {
+      gestoerteZeilen += 1;
+      if (wechsel.length === 0 && zeilen.length > 0) break;
+    }
+    zeilen.push(wechsel);
+    vorzeile = wechsel;
+  }
+  return { ...zuPunkten(zeilen, breite, angaben.hoehe), gestoerteZeilen };
+}
+function leseModus(strom) {
+  let kode = "";
+  while (kode.length < 14) {
+    if (strom.amEnde) return kode.length > 0 ? { art: "ende", versatz: 0 } : void 0;
+    kode += String(strom.naechstesBit());
+    switch (kode) {
+      case "1":
+        return { art: "senkrecht", versatz: 0 };
+      case "011":
+        return { art: "senkrecht", versatz: 1 };
+      case "010":
+        return { art: "senkrecht", versatz: -1 };
+      case "001":
+        return { art: "waagerecht", versatz: 0 };
+      case "0001":
+        return { art: "pass", versatz: 0 };
+      case "000011":
+        return { art: "senkrecht", versatz: 2 };
+      case "000010":
+        return { art: "senkrecht", versatz: -2 };
+      case "0000011":
+        return { art: "senkrecht", versatz: 3 };
+      case "0000010":
+        return { art: "senkrecht", versatz: -3 };
+      case "000000000001":
+        return { art: "ende", versatz: 0 };
+      default:
+        break;
+    }
+  }
+  return void 0;
+}
+function zuPunkten(zeilen, breite, sollhoehe) {
+  const hoehe = sollhoehe ?? zeilen.length;
+  const punkte = new Uint8Array(breite * hoehe);
+  for (let zeile = 0; zeile < Math.min(hoehe, zeilen.length); zeile += 1) {
+    const wechsel = zeilen[zeile];
+    const versatz = zeile * breite;
+    let schwarz = false;
+    let stelle = 0;
+    for (const wechselstelle of wechsel) {
+      const bis = Math.min(breite, wechselstelle);
+      if (schwarz) punkte.fill(1, versatz + stelle, versatz + bis);
+      stelle = bis;
+      schwarz = !schwarz;
+    }
+    if (schwarz && stelle < breite) punkte.fill(1, versatz + stelle, versatz + breite);
+  }
+  return { breite, hoehe, punkte };
+}
+
+// src/parse/png-grau.ts
+import { zlibSync } from "fflate";
+var SIGNATUR = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+var CRC_TABELLE = (() => {
+  const tabelle = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let wert = i;
+    for (let bit = 0; bit < 8; bit += 1) {
+      wert = wert & 1 ? 3988292384 ^ wert >>> 1 : wert >>> 1;
+    }
+    tabelle[i] = wert >>> 0;
+  }
+  return tabelle;
+})();
+function crc32(daten) {
+  let wert = 4294967295;
+  for (const byte of daten) {
+    wert = (CRC_TABELLE[(wert ^ byte) & 255] ^ wert >>> 8) >>> 0;
+  }
+  return (wert ^ 4294967295) >>> 0;
+}
+function zahl32(wert) {
+  return new Uint8Array([wert >>> 24 & 255, wert >>> 16 & 255, wert >>> 8 & 255, wert & 255]);
+}
+function abschnitt(art, inhalt) {
+  const kennung = new Uint8Array([...art].map((zeichen) => zeichen.charCodeAt(0)));
+  const koerper = new Uint8Array(kennung.length + inhalt.length);
+  koerper.set(kennung);
+  koerper.set(inhalt, kennung.length);
+  const ganz = new Uint8Array(4 + koerper.length + 4);
+  ganz.set(zahl32(inhalt.length));
+  ganz.set(koerper, 4);
+  ganz.set(zahl32(crc32(koerper)), 4 + koerper.length);
+  return ganz;
+}
+function alsGraustufenPng(breite, hoehe, grau) {
+  if (grau.length < breite * hoehe) {
+    throw new Error(`Zu wenige Bildpunkte: ${grau.length} statt ${breite * hoehe}`);
+  }
+  const zeilen = new Uint8Array((breite + 1) * hoehe);
+  for (let zeile = 0; zeile < hoehe; zeile += 1) {
+    zeilen[zeile * (breite + 1)] = 0;
+    zeilen.set(grau.subarray(zeile * breite, (zeile + 1) * breite), zeile * (breite + 1) + 1);
+  }
+  const kopf = new Uint8Array(13);
+  kopf.set(zahl32(breite), 0);
+  kopf.set(zahl32(hoehe), 4);
+  kopf[8] = 8;
+  kopf[9] = 0;
+  kopf[10] = 0;
+  kopf[11] = 0;
+  kopf[12] = 0;
+  const teile = [
+    SIGNATUR,
+    abschnitt("IHDR", kopf),
+    abschnitt("IDAT", zlibSync(zeilen, { level: 6 })),
+    abschnitt("IEND", new Uint8Array(0))
+  ];
+  const gesamt = new Uint8Array(teile.reduce((summe, teil) => summe + teil.length, 0));
+  let stelle = 0;
+  for (const teil of teile) {
+    gesamt.set(teil, stelle);
+    stelle += teil.length;
+  }
+  return gesamt;
+}
+function maskeAlsGrau(punkte) {
+  const grau = new Uint8Array(punkte.length);
+  for (let i = 0; i < punkte.length; i += 1) grau[i] = punkte[i] ? 0 : 255;
+  return grau;
+}
+
+// src/parse/seitenbilder.ts
+var GANZSEITIG_AB = 0.5;
+function zahl3(dict, name) {
+  return dict.lookupMaybe(PDFName5.of(name), PDFNumber4)?.asNumber();
+}
+function filterkette(dict) {
+  const roh = dict.lookup(PDFName5.of("Filter"));
+  if (roh instanceof PDFName5) return [roh.asString()];
+  if (roh instanceof PDFArray3) {
+    return roh.asArray().map((eintrag) => String(eintrag));
+  }
+  return [];
+}
+function decodeParms(doc, dict) {
+  const roh = dict.lookup(PDFName5.of("DecodeParms"));
+  if (roh instanceof PDFDict4) return roh;
+  if (roh instanceof PDFArray3) {
+    for (const eintrag of roh.asArray()) {
+      const aufgeloest = doc.context.lookup(eintrag);
+      if (aufgeloest instanceof PDFDict4) return aufgeloest;
+    }
+  }
+  return void 0;
+}
+function packeAus(bytes, kette) {
+  let daten = bytes;
+  let stelle = 0;
+  while (stelle < kette.length && kette[stelle] === "/FlateDecode") {
+    try {
+      daten = unzlibSync(daten);
+    } catch {
+      return { rest: kette.slice(stelle), bytes: daten };
+    }
+    stelle += 1;
+  }
+  return { rest: kette.slice(stelle), bytes: daten };
+}
+async function liesSeitenbilder(bytes, seite = 0) {
+  const doc = await PDFDocument4.load(bytes, { throwOnInvalidObject: false });
+  return bilderDerSeite(doc, seite).bilder;
+}
+async function alleSeitenbilder(bytes) {
+  const doc = await PDFDocument4.load(bytes, { throwOnInvalidObject: false });
+  return doc.getPages().map((_, index) => ({ seite: index + 1, ...bilderDerSeite(doc, index) }));
+}
+function bilderDerSeite(doc, seite) {
+  const blatt = doc.getPage(seite);
+  const { width: seitenbreite, height: seitenhoehe } = blatt.getSize();
+  const xobjekte = blatt.node.Resources()?.lookupMaybe(PDFName5.of("XObject"), PDFDict4);
+  const ausgelassen = [];
+  if (!xobjekte) return { bilder: [], ausgelassen };
+  const bilder = [];
+  for (const [name] of xobjekte.asMap()) {
+    const strom = xobjekte.lookup(name);
+    if (!(strom instanceof PDFRawStream2)) continue;
+    const dict = strom.dict;
+    if (dict.lookupMaybe(PDFName5.of("Subtype"), PDFName5)?.asString() !== "/Image") continue;
+    const breite = zahl3(dict, "Width") ?? 0;
+    const hoehe = zahl3(dict, "Height") ?? 0;
+    if (breite < 1 || hoehe < 1) continue;
+    const istMaske = dict.lookup(PDFName5.of("ImageMask")) instanceof PDFBool;
+    const { rest, bytes: roh } = packeAus(strom.contents, filterkette(dict));
+    const schluessel2 = name.asString().replace(/^\//, "");
+    const deckung = Math.min(
+      1,
+      breite * hoehe / Math.max(1, seitenbreite * seitenhoehe * 9)
+    );
+    if (rest[0] === "/DCTDecode") {
+      bilder.push({ name: schluessel2, art: "jpeg", bytes: roh, breite, hoehe, istMaske, deckung });
+      continue;
+    }
+    if (rest[0] === "/CCITTFaxDecode") {
+      const parms = decodeParms(doc, dict);
+      const k = parms ? zahl3(parms, "K") ?? 0 : 0;
+      if (k >= 0) {
+        ausgelassen.push({ name: schluessel2, grund: "Faxbild nach Gruppe 3 (CCITT K >= 0)" });
+        continue;
+      }
+      const bild = entschluesseleCcitt(roh, {
+        breite: parms ? zahl3(parms, "Columns") ?? breite : breite,
+        hoehe
+      });
+      bilder.push({
+        name: schluessel2,
+        art: "png",
+        bytes: alsGraustufenPng(bild.breite, bild.hoehe, maskeAlsGrau(bild.punkte)),
+        breite: bild.breite,
+        hoehe: bild.hoehe,
+        istMaske,
+        deckung
+      });
+      continue;
+    }
+    const farbraum = dict.lookup(PDFName5.of("ColorSpace"));
+    const grau = !(farbraum instanceof PDFName5) || farbraum.asString() === "/DeviceGray";
+    if (rest.length === 0 && !istMaske && zahl3(dict, "BitsPerComponent") === 8 && grau) {
+      const erwartet = breite * hoehe;
+      if (roh.length < erwartet) {
+        ausgelassen.push({ name: schluessel2, grund: "Graustufenbild unvollstaendig" });
+      } else {
+        bilder.push({
+          name: schluessel2,
+          art: "png",
+          bytes: alsGraustufenPng(breite, hoehe, roh.subarray(0, erwartet)),
+          breite,
+          hoehe,
+          istMaske,
+          deckung
+        });
+      }
+      continue;
+    }
+    ausgelassen.push({
+      name: schluessel2,
+      grund: rest.length ? `Bildformat ${rest.join(" ").replace(/\//g, "")}` : "Unkomprimiertes Bild in Farbe oder mit anderer Bittiefe"
+    });
+  }
+  return { bilder: bilder.sort((eins, zwei) => bewertung(zwei) - bewertung(eins)), ausgelassen };
+}
+function bewertung(bild) {
+  const ganzseitig = bild.deckung >= GANZSEITIG_AB;
+  return (bild.istMaske && ganzseitig ? 3e6 : 0) + (ganzseitig ? 1e6 : 0) + bild.breite * bild.hoehe;
+}
+
 // src/parse/extract.ts
-import { PDFArray as PDFArray3, PDFDict as PDFDict4, PDFDocument as PDFDocument4, PDFName as PDFName5, PDFRawStream as PDFRawStream2, decodePDFRawStream as decodePDFRawStream2 } from "pdf-lib";
+import { PDFArray as PDFArray4, PDFDict as PDFDict5, PDFDocument as PDFDocument5, PDFName as PDFName6, PDFRawStream as PDFRawStream3, decodePDFRawStream as decodePDFRawStream2 } from "pdf-lib";
 var KNOWN_INVOICE_FILENAMES = [
   "factur-x.xml",
   "zugferd-invoice.xml",
@@ -3650,7 +4213,7 @@ var KNOWN_INVOICE_FILENAMES = [
   "order-x.xml"
 ];
 async function extractAttachments(pdf) {
-  const doc = await PDFDocument4.load(pdf, {
+  const doc = await PDFDocument5.load(pdf, {
     ignoreEncryption: true,
     updateMetadata: false,
     throwOnInvalidObject: false
@@ -3660,42 +4223,42 @@ async function extractAttachments(pdf) {
   const readFileSpec = (spec) => {
     if (seen.has(spec)) return;
     seen.add(spec);
-    const ef = spec.lookupMaybe(PDFName5.of("EF"), PDFDict4);
-    const stream = ef?.lookup(PDFName5.of("F")) ?? ef?.lookup(PDFName5.of("UF"));
-    if (!(stream instanceof PDFRawStream2)) return;
-    const nameEntry = spec.lookup(PDFName5.of("UF")) ?? spec.lookup(PDFName5.of("F"));
+    const ef = spec.lookupMaybe(PDFName6.of("EF"), PDFDict5);
+    const stream = ef?.lookup(PDFName6.of("F")) ?? ef?.lookup(PDFName6.of("UF"));
+    if (!(stream instanceof PDFRawStream3)) return;
+    const nameEntry = spec.lookup(PDFName6.of("UF")) ?? spec.lookup(PDFName6.of("F"));
     const filename = decodePdfText(nameEntry) ?? "anhang.bin";
-    const subtype = stream.dict.lookup(PDFName5.of("Subtype"));
+    const subtype = stream.dict.lookup(PDFName6.of("Subtype"));
     found.push({
       filename,
-      mimeType: subtype instanceof PDFName5 ? subtype.decodeText() : void 0,
-      relationship: nameOf(spec.lookup(PDFName5.of("AFRelationship"))),
-      description: decodePdfText(spec.lookup(PDFName5.of("Desc"))),
+      mimeType: subtype instanceof PDFName6 ? subtype.decodeText() : void 0,
+      relationship: nameOf(spec.lookup(PDFName6.of("AFRelationship"))),
+      description: decodePdfText(spec.lookup(PDFName6.of("Desc"))),
       data: decodePDFRawStream2(stream).decode()
     });
   };
   const walkNameTree = (node, depth = 0) => {
     if (!node || depth > 32) return;
-    const names2 = node.lookupMaybe(PDFName5.of("Names"), PDFArray3);
+    const names2 = node.lookupMaybe(PDFName6.of("Names"), PDFArray4);
     if (names2) {
       for (let i = 1; i < names2.size(); i += 2) {
-        const spec = names2.lookupMaybe(i, PDFDict4);
+        const spec = names2.lookupMaybe(i, PDFDict5);
         if (spec) readFileSpec(spec);
       }
     }
-    const kids = node.lookupMaybe(PDFName5.of("Kids"), PDFArray3);
+    const kids = node.lookupMaybe(PDFName6.of("Kids"), PDFArray4);
     if (kids) {
       for (let i = 0; i < kids.size(); i++) {
-        walkNameTree(kids.lookupMaybe(i, PDFDict4), depth + 1);
+        walkNameTree(kids.lookupMaybe(i, PDFDict5), depth + 1);
       }
     }
   };
-  const names = doc.catalog.lookupMaybe(PDFName5.of("Names"), PDFDict4);
-  walkNameTree(names?.lookupMaybe(PDFName5.of("EmbeddedFiles"), PDFDict4));
-  const af = doc.catalog.lookupMaybe(PDFName5.of("AF"), PDFArray3);
+  const names = doc.catalog.lookupMaybe(PDFName6.of("Names"), PDFDict5);
+  walkNameTree(names?.lookupMaybe(PDFName6.of("EmbeddedFiles"), PDFDict5));
+  const af = doc.catalog.lookupMaybe(PDFName6.of("AF"), PDFArray4);
   if (af) {
     for (let i = 0; i < af.size(); i++) {
-      const spec = af.lookupMaybe(i, PDFDict4);
+      const spec = af.lookupMaybe(i, PDFDict5);
       if (spec) readFileSpec(spec);
     }
   }
@@ -3714,7 +4277,7 @@ function isXml(attachment) {
   return attachment.filename.toLowerCase().endsWith(".xml") || (attachment.mimeType ?? "").includes("xml");
 }
 function nameOf(value) {
-  return value instanceof PDFName5 ? value.decodeText() : void 0;
+  return value instanceof PDFName6 ? value.decodeText() : void 0;
 }
 function decodePdfText(value) {
   if (value && typeof value.decodeText === "function") {
@@ -4178,15 +4741,15 @@ function betragAus(text2) {
   const letztesKomma = ohneLeer.lastIndexOf(",");
   const letzterPunkt = ohneLeer.lastIndexOf(".");
   const trenner = Math.max(letztesKomma, letzterPunkt);
-  let zahl4;
+  let zahl5;
   if (trenner === -1) {
-    zahl4 = ohneLeer;
+    zahl5 = ohneLeer;
   } else if (ohneLeer.length - trenner - 1 <= 2 && ohneLeer.length - trenner - 1 > 0) {
-    zahl4 = `${ohneLeer.slice(0, trenner).replace(/[.,]/g, "")}.${ohneLeer.slice(trenner + 1)}`;
+    zahl5 = `${ohneLeer.slice(0, trenner).replace(/[.,]/g, "")}.${ohneLeer.slice(trenner + 1)}`;
   } else {
-    zahl4 = ohneLeer.replace(/[.,]/g, "");
+    zahl5 = ohneLeer.replace(/[.,]/g, "");
   }
-  const wert = Number(zahl4);
+  const wert = Number(zahl5);
   return Number.isFinite(wert) ? round(wert) : void 0;
 }
 function betragAmZeilenende(zeile) {
@@ -4362,8 +4925,8 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
   const spalteNetto = zeilen.some((zeile) => /steuer\s*%\s*netto/i.test(zeile) && !/brutto/i.test(zeile));
   const nurBetrag = (zeile) => {
     if (!/^\d[\d.,]*\s*(?:€|EUR)?$/i.test(zeile)) return void 0;
-    const zahl4 = betragAus(zeile);
-    return zahl4 !== void 0 && zahl4 > 0 ? zahl4 : void 0;
+    const zahl5 = betragAus(zeile);
+    return zahl5 !== void 0 && zahl5 > 0 ? zahl5 : void 0;
   };
   const roh = [];
   zeilen.forEach((zeile, stelle) => {
@@ -4374,7 +4937,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     if (satz === void 0 || satz > 30) return;
     const worte = rest.replace(/-?\d[\d.,]*/g, " ").replace(/\b(?:EUR|CHF|USD|GBP)\b/gi, " ").replace(/[€%*.,;:|_-]/g, " ").replace(/\b[A-Za-z]\b/g, " ").trim();
     if (worte) return;
-    const betraege = (rest.match(/-?\d[\d.,]*\d|-?\d/g) ?? []).map((stueck) => betragAus(stueck)).filter((zahl4) => zahl4 !== void 0);
+    const betraege = (rest.match(/-?\d[\d.,]*\d|-?\d/g) ?? []).map((stueck) => betragAus(stueck)).filter((zahl5) => zahl5 !== void 0);
     roh.push({ satz, betraege, zeile, stelle });
   });
   if (roh.length > 1 && roh.every((satz) => !satz.betraege.length)) {
@@ -4390,9 +4953,9 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     for (const zeile of zeilen) {
       for (const stueck of zeile.match(/-?\d[\d.,]*\d|-?\d/g) ?? []) {
         if (!/,\d{2}$/.test(stueck)) continue;
-        const zahl4 = betragAus(stueck);
-        if (zahl4 === void 0 || zahl4 <= 0 || zahl4 >= 1e5) continue;
-        vorrat.set(zahl4, (vorrat.get(zahl4) ?? 0) + 1);
+        const zahl5 = betragAus(stueck);
+        if (zahl5 === void 0 || zahl5 <= 0 || zahl5 >= 1e5) continue;
+        vorrat.set(zahl5, (vorrat.get(zahl5) ?? 0) + 1);
       }
     }
     const werte = [...vorrat.keys()];
@@ -4426,9 +4989,9 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const nachschub = [];
     const letzte = ohneBetrag[ohneBetrag.length - 1]?.stelle ?? -1;
     for (let i = letzte + 1; i < zeilen.length && nachschub.length < ohneBetrag.length; i += 1) {
-      const zahl4 = nurBetrag(zeilen[i] ?? "");
-      if (zahl4 === void 0) break;
-      nachschub.push(zahl4);
+      const zahl5 = nurBetrag(zeilen[i] ?? "");
+      if (zahl5 === void 0) break;
+      nachschub.push(zahl5);
     }
     if (nachschub.length === ohneBetrag.length) {
       ohneBetrag.forEach((satz, stelle) => satz.betraege.push(nachschub[stelle] ?? 0));
@@ -4439,8 +5002,8 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const vorrat = /* @__PURE__ */ new Set();
     for (const zeile of zeilen) {
       for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
-        const zahl4 = betragAus(treffer[1] ?? "");
-        if (zahl4 !== void 0 && zahl4 > 0) vorrat.add(zahl4);
+        const zahl5 = betragAus(treffer[1] ?? "");
+        if (zahl5 !== void 0 && zahl5 > 0) vorrat.add(zahl5);
       }
     }
     const vorschlaege = ohneBetragTeil.map(
@@ -4453,7 +5016,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     if (vorschlaege.every((liste) => liste.length === 1)) {
       const bekannt = roh.filter((satz) => satz.betraege.length).reduce((summe, satz) => summe + Math.max(...satz.betraege), 0);
       const gesamt = round(bekannt + vorschlaege.reduce((summe, liste) => summe + (liste[0] ?? 0), 0));
-      if ([...vorrat].some((zahl4) => Math.abs(zahl4 - gesamt) <= 0.02)) {
+      if ([...vorrat].some((zahl5) => Math.abs(zahl5 - gesamt) <= 0.02)) {
         ohneBetragTeil.forEach((satz, stelle) => satz.betraege.push(vorschlaege[stelle]?.[0] ?? 0));
       }
     }
@@ -4615,7 +5178,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
   }
   return abgeleitet;
 }
-var komma = (zahl4) => zahl4.toFixed(2).replace(".", ",");
+var komma = (zahl5) => zahl5.toFixed(2).replace(".", ",");
 var UEBERSICHT_NETTO = /^(?:netto(?:betrag|summe)?|summe\s+netto)\s*:?$/i;
 var UEBERSICHT_STEUER = /^(?:mwst\.?|ust\.?|umsatzsteuer|mehrwertsteuer|steuer)\s*:?$/i;
 var NUR_CENTBETRAG = /^\d{1,5},\d{2}\s*(?:€|EUR)?$/i;
@@ -4716,9 +5279,9 @@ function ohneBeschriftung(zeilen, brutto, nimm, hinweise, nettoGelesen, steuerGe
   const negativ = /* @__PURE__ */ new Set();
   for (const zeile of zeilen) {
     for (const treffer of zeile.matchAll(/(-?)(\d{1,5},\d{2})(?!\d)/g)) {
-      const zahl4 = betragAus(treffer[2] ?? "");
-      if (zahl4 === void 0 || zahl4 <= 0) continue;
-      (treffer[1] ? negativ : positiv).add(zahl4);
+      const zahl5 = betragAus(treffer[2] ?? "");
+      if (zahl5 === void 0 || zahl5 <= 0) continue;
+      (treffer[1] ? negativ : positiv).add(zahl5);
     }
   }
   const loesungen = [];
@@ -4892,7 +5455,7 @@ function vollstaendig(erfassung) {
 
 // src/parse/kassenbon.ts
 var SAETZE = [19, 7, 10.7, 5.5, 0];
-function zahl3(text2) {
+function zahl4(text2) {
   if (!/^-?\d+(?:\.\d+)?$/.test(text2.trim())) return void 0;
   const wert = Number(text2.trim());
   return Number.isFinite(wert) ? round(wert) : void 0;
@@ -4917,7 +5480,7 @@ function liesKassenbonCode(text2) {
   const teile = vorgangsdaten.split("^");
   if (teile.length < 2 || !/^beleg$/i.test((teile[0] ?? "").trim())) return void 0;
   const hinweise = [];
-  const betraege = (teile[1] ?? "").split("_").map((stueck) => zahl3(stueck));
+  const betraege = (teile[1] ?? "").split("_").map((stueck) => zahl4(stueck));
   const saetze = [];
   betraege.forEach((brutto2, stelle) => {
     const satz = SAETZE[stelle];
@@ -4932,7 +5495,7 @@ function liesKassenbonCode(text2) {
   for (const stueck of (teile[2] ?? "").split("_")) {
     if (!stueck.trim()) continue;
     const [betrag = "", art = ""] = stueck.split(":");
-    const wert = zahl3(betrag);
+    const wert = zahl4(betrag);
     if (wert !== void 0) zahlungen.push({ betrag: wert, art: art.trim() || "unbekannt" });
   }
   const brutto = round(saetze.reduce((summe, satz) => summe + satz.brutto, 0));
@@ -5177,6 +5740,8 @@ export {
   ZeichenvorratFehler,
   activeSpecifications,
   addDays,
+  alleSeitenbilder,
+  alsGraustufenPng,
   alsHex,
   alsSvg,
   beschriftungenMit,
@@ -5190,6 +5755,7 @@ export {
   datumAus,
   decimal,
   detectKind,
+  entschluesseleCcitt,
   escapeXml,
   extractAttachments,
   extractInvoiceXml,
@@ -5216,8 +5782,10 @@ export {
   liesBeleg,
   liesKassenbonCode,
   liesPdfText,
+  liesSeitenbilder,
   liesZahlungsbedingungen,
   lineNetAmount,
+  maskeAlsGrau,
   nurAbweichungen,
   ohneUnsichtbare,
   parseInvoice,
