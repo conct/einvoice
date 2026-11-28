@@ -1363,15 +1363,17 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    * Komma auf dem ganzen Bon). Alle Regeln suchen Betraege am Komma und
    * fanden deshalb nichts.
    *
-   * Umgeschrieben wird nur, wenn der Beleg KEINEN Betrag mit Komma und
-   * mindestens drei mit Punkt traegt - dann ist der Punkt sein
-   * Dezimalzeichen. Ein Datum wie "13.11.2026" bleibt, weil hinter "13.11"
-   * ein weiterer Punkt steht.
+   * Entschieden wird per MEHRHEIT: mindestens drei Betraege mit Punkt und
+   * viermal so viele wie mit Komma. Bis 5.7.0 hiess es "kein einziges
+   * Komma" - beim zweiten Foto desselben Bons las die Erkennung ein "1.79"
+   * als "1,79", und schon galt wieder das Komma (14 zu 1, CHOOZY,
+   * 28.11.2026). Ein Datum wie "13.11.2026" bleibt, weil hinter "13.11" ein
+   * weiterer Punkt steht.
    */
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
-  const mitKomma = roheZeilen.some((zeile) => /\d,\d{2}(?!\d)/.test(zeile));
+  const mitKomma = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
   const mitPunkt = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
-  const zeilen = !mitKomma && mitPunkt >= 3
+  const zeilen = mitPunkt >= 3 && mitPunkt >= 4 * mitKomma
     ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, '$1$2,$3'))
     : roheZeilen;
 

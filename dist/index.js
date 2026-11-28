@@ -5320,9 +5320,9 @@ function ohneBeschriftung(zeilen, brutto, nimm, hinweise, nettoGelesen, steuerGe
 function liesBeleg(text2, heute) {
   const roheZeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
-  const mitKomma = roheZeilen.some((zeile) => /\d,\d{2}(?!\d)/.test(zeile));
+  const mitKomma = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
   const mitPunkt = roheZeilen.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
-  const zeilen = !mitKomma && mitPunkt >= 3 ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, "$1$2,$3")) : roheZeilen;
+  const zeilen = mitPunkt >= 3 && mitPunkt >= 4 * mitKomma ? roheZeilen.map((zeile) => zeile.replace(PUNKTBETRAG, "$1$2,$3")) : roheZeilen;
   const funde = [];
   const hinweise = [];
   const nimm = (feld, wert2, sicherheit, beleg) => {

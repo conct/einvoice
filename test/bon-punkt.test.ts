@@ -53,3 +53,19 @@ Rueckgeld 0.83`, '2026-11-28').vorschlag;
     expect(v.brutto).toBe(4.17);
   });
 });
+
+/*
+ * Derselbe Bon, ein zweites Mal fotografiert (CHOOZY, 28.11.2026). Diesmal
+ * las die Erkennung EINEN Betrag mit Komma ("1,79") und 14 mit Punkt. Die
+ * Regel "kein einziges Komma" fiel darauf herein; jetzt entscheidet die
+ * Mehrheit. Ausserdem anders zerlegt: "MWST + Net to = / 0.43 6.11" in einer
+ * Zeile, der TSE-Stempel sauber.
+ */
+describe('Derselbe Bon, anders gelesen', () => {
+  const zweiter = (JSON.parse(readFileSync(new URL('./wreesmann-punkt-2.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(zweiter, '2026-11-28').vorschlag;
+
+  it('kommt trotz eines verlesenen Kommas auf dieselben Werte', () => {
+    expect(v).toMatchObject({ brutto: 9.52, netto: 8.61, steuer: 0.91, datum: '2026-11-13' });
+  });
+});

@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.0
+npm install git+https://github.com/conct/einvoice.git#v5.7.1
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,14 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.1 – 28.11.2026 · Mehrheit statt Ausschluss beim Dezimalzeichen
+
+- Der Punkt gilt als Dezimalzeichen eines Belegs, wenn mindestens drei
+  Beträge einen Punkt tragen und es mindestens viermal so viele sind wie mit
+  Komma. Bis 5.7.0 durfte kein einziges Komma vorkommen. Beim zweiten Foto
+  desselben Wreesmann-Bons las die Erkennung ein „1.79“ als „1,79“, und
+  der ganze Bon fiel durch (14 zu 1). Beide Fotos liegen als Test bei.
 
 ## v5.7.0 – 28.11.2026 · Seitenbilder aus gescannten PDFs
 
