@@ -295,6 +295,13 @@ const BON_STARK: RegExp[] = [
    * einem Tankbeleg, der sonst kein einziges starkes Merkmal trug.
    */
   /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/,
+  /*
+   * Der angeklebte Kartenbeleg: "BNr 1757" (Belegnummer des Terminals, NICHT
+   * die Bonnummer - die steht bei Diska in der Spaltentabelle), Terminal-ID
+   * und Transaktionsnummer. Diska, 24.11.2026, Rohtext von CHOOZY.
+   */
+  /\bbnr\.?\s*[:.#]?\s*\d{2,}/i,
+  /\bterminal\S*[-\s]?id\b|\bta[-\s]?nr\.?\s*\d/i,
 ];
 
 /** Merkmale, die auch auf einer Rechnung vorkommen. Sie zaehlen nur mit. */
@@ -303,6 +310,7 @@ const BON_SCHWACH: RegExp[] = [
   /\bkassenbon\b|\bkassenbeleg\b/i,
   /\bgegeben\b|\bbar\s+gegeben\b/i,
   /\btse\b|signaturz(?:ä|ae)hler/i,
+  /\bposten\s*:\s*\d/i,
 ];
 
 /**
@@ -387,7 +395,7 @@ function steuerprobe(
 ): boolean {
   const vorkommen = new Map<number, { anzahl: number; zeile: string }>();
   for (const zeile of zeilen) {
-    for (const treffer of zeile.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
+    for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
       const wert = betragAus(treffer[1] ?? '');
       if (wert === undefined || wert <= 0) continue;
       const alt = vorkommen.get(wert);
@@ -722,7 +730,7 @@ function liesKassenbon(
   if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
     const vorrat = new Set<number>();
     for (const zeile of zeilen) {
-      for (const treffer of zeile.matchAll(/(?<![\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+      for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
         const zahl = betragAus(treffer[1] ?? '');
         if (zahl !== undefined && zahl > 0) vorrat.add(zahl);
       }
@@ -1129,6 +1137,17 @@ function betragUnter(zeilen: readonly string[], stelle: number): number | undefi
 }
 
 /** Der eine Wert einer zerrissenen Beschriftung - oder nichts, wenn es mehrere gibt. */
+/** Nennen mehrere Beschriftungen verschiedene Werte? */
+function widerspruch(zeilen: readonly string[], beschriftung: RegExp): boolean {
+  const werte = new Set<number>();
+  zeilen.forEach((zeile, stelle) => {
+    if (!beschriftung.test(zeile)) return;
+    const wert = betragUnter(zeilen, stelle);
+    if (wert !== undefined && wert > 0) werte.add(wert);
+  });
+  return werte.size > 1;
+}
+
 function zerrissen(zeilen: readonly string[], beschriftung: RegExp): { wert: number; zeile: string } | undefined {
   const werte = new Map<number, string>();
   zeilen.forEach((zeile, stelle) => {
@@ -1169,6 +1188,14 @@ function bonUebersicht(
   } else if (!nettoFund && !steuerFund) {
     x = zerrissen(zeilen, UEBERSICHT_NETTO);
     y = zerrissen(zeilen, UEBERSICHT_STEUER);
+  }
+  if ((!x || !y) && !nettoFund && !steuerFund) {
+    /*
+     * Ohne Beschriftung nur, wenn die Beschriftungen nichts WIDERSPRUECHLICHES
+     * sagen. Nennen zwei "MwSt" verschiedene Werte, bleibt es leer.
+     */
+    if (widerspruch(zeilen, UEBERSICHT_NETTO) || widerspruch(zeilen, UEBERSICHT_STEUER)) return false;
+    return ohneBeschriftung(zeilen, brutto, nimm, hinweise, x?.wert, y?.wert);
   }
   if (!x || !y) return false;
 
@@ -1226,6 +1253,87 @@ function bonUebersicht(
       : ' Netto und Steuer bleiben leer.'),
   );
   return false;
+}
+
+/**
+ * Uebersicht und Abzug OHNE Beschriftung - wenn die Erkennung die Woerter
+ * "NETTO" und "MwSt" von ihren Zahlen getrennt hat.
+ *
+ * Gemessen am 28.11.2026 an einem Diska-Bon mit angeklebtem Kartenbeleg
+ * (Rohtext von CHOOZY): "UMSATZ / 19,45 / -0,24-1,50 / MwSt / 1,27" und
+ * "18,18 / -1,26 / NETTO" - die Beschriftung steht hinter den Zahlen.
+ * Bezahlt wurden 17,95.
+ *
+ * Gesucht wird nur mit Arithmetik, und alles muss zugleich aufgehen:
+ *
+ *   - Netto n und Steuer s stehen im Text, ihre Summe u ebenfalls
+ *     (18,18 + 1,27 = 19,45), und s ist hoechstens 19 % von n.
+ *   - Drei Abzuege stehen im Text, negativ: a + b = c (1,26 + 0,24 = 1,50).
+ *   - (n - a) + (s - b) ergibt das Bezahlte auf den Cent (16,92 + 1,03).
+ *
+ * Genau EINE Loesung, sonst nichts. Netto und Steuer gelten als 'geraten':
+ * gedruckt stehen sie so nirgends.
+ *
+ * Die 19,45 werden dabei nie zum Betrag: Der Betrag ist schon das Bezahlte.
+ * Eine Steuerprobe auf den Umsatz waere rechnerisch richtig und als Buchung
+ * falsch - genau davor warnte CHOOZY.
+ */
+function ohneBeschriftung(
+  zeilen: readonly string[],
+  brutto: number,
+  nimm: (feld: Belegfeld, wert: string, sicherheit: Sicherheit, beleg: string) => void,
+  hinweise: string[],
+  nettoGelesen?: number,
+  steuerGelesen?: number,
+): boolean {
+  const positiv = new Set<number>();
+  const negativ = new Set<number>();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(-?)(\d{1,5},\d{2})(?!\d)/g)) {
+      const zahl = betragAus(treffer[2] ?? '');
+      if (zahl === undefined || zahl <= 0) continue;
+      (treffer[1] ? negativ : positiv).add(zahl);
+    }
+  }
+
+  const loesungen: Array<{ netto: number; steuer: number; n: number; s: number; a: number; b: number }> = [];
+  for (const n of positiv) {
+    for (const s of positiv) {
+      if (s >= n || s > n * HOECHSTSATZ + 0.01) continue;
+      // Was eine Beschriftung eindeutig nennt, muss passen ("MwSt / 1,27").
+      if (nettoGelesen !== undefined && n !== nettoGelesen) continue;
+      if (steuerGelesen !== undefined && s !== steuerGelesen) continue;
+      const u = round(n + s);
+      if (!positiv.has(u) || Math.abs(u - brutto) <= 0.01) continue;
+
+      for (const a of negativ) {
+        for (const b of negativ) {
+          if (a === b || !negativ.has(round(a + b))) continue;
+          // Der Steuerabzug ist hoechstens 19 % des Nettoabzugs.
+          if (b > a * HOECHSTSATZ + 0.01) continue;
+          const netto = round(n - a);
+          const steuer = round(s - b);
+          if (netto <= 0 || steuer < 0 || steuer > netto * HOECHSTSATZ + 0.01) continue;
+          if (Math.abs(round(netto + steuer) - brutto) > 0.01) continue;
+          loesungen.push({ netto, steuer, n, s, a, b });
+        }
+      }
+    }
+  }
+
+  const verschieden = new Set(loesungen.map((l) => `${l.netto}|${l.steuer}`));
+  if (verschieden.size !== 1) return false;
+  const [l] = loesungen;
+  if (!l) return false;
+
+  const beleg = `${komma(l.n)} + ${komma(l.s)}, Abzug -${komma(l.a)} -${komma(l.b)}`;
+  nimm('netto', l.netto.toFixed(2), 'geraten', beleg);
+  nimm('steuer', l.steuer.toFixed(2), 'geraten', beleg);
+  hinweise.push(
+    `Netto und Steuer sind verrechnet: Umsatz ${komma(l.n)} + ${komma(l.s)} = ${komma(round(l.n + l.s))},`
+    + ` abzüglich ${komma(l.a)} und ${komma(l.b)} ergibt die bezahlte Summe ${komma(brutto)}.`,
+  );
+  return true;
 }
 
 /** Liest einen Beleg aus dem erkannten Text. */

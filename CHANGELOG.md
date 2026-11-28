@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.6.3
+npm install git+https://github.com/conct/einvoice.git#v5.6.4
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,25 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.6.4 – 28.11.2026 · Bon mit Kartenbeleg aus CHOOZY
+
+Gemessen an einem Diska-Bon mit angeklebtem Kartenbeleg, zwei Steuersätzen
+und Rabatt. Bezahlt wurden 17,95 EUR, die Übersicht nennt den Umsatz vor
+Rabatt (18,18 + 1,27 = 19,45).
+
+- Neue starke Bon-Merkmale aus dem Kartenbeleg: „BNr 1757“, Terminal-ID und
+  „TA-Nr“. Schwach dazu: „Posten: 15“. Vorher galt der Text nicht als Bon.
+  „BNr“ ist die Belegnummer des Terminals und wird **nicht** als Bonnummer
+  genommen.
+- Netto und Steuer auch ohne lesbare Beschriftung: Netto und Steuer stehen im
+  Text, ihre Summe ebenfalls, drei Abzüge mit a + b = c, und Umsatz minus
+  Abzug trifft das Bezahlte auf den Cent (16,92 + 1,03). Genau eine Lösung,
+  sonst nichts; Ergebnis `geraten`. Nennen zwei Beschriftungen verschiedene
+  Werte, bleibt es leer.
+- Kein Lookbehind mehr in regulären Ausdrücken.
+- Testdaten: Namen, Kartenziffern, Terminal- und Genehmigungsnummern
+  geschwärzt.
 
 ## v5.6.3 – 28.11.2026 · Gemischter Bon aus CHOOZY
 

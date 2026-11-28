@@ -270,7 +270,7 @@ Preis EUR
 Steuer
 9,82
 0,28
-XXXXX9478
+XXXXXXXXX
 18:00:35 Bon:91385
 Durch Kauf land Card XTRA Wurden
 2,00 EUR gespart.
@@ -480,7 +480,7 @@ Preis EUR
 Steuer
 9,82
 0,28
-XXXXX9478
+XXXXXXXXX
 Datum:16. 10.26 Zeit: 18:00:35 Bon:91385
 Filiale: 3343 Kasse: 11
 Durch Kauf land Card XTRA Wurden
@@ -612,7 +612,7 @@ A
 Steuer % Brutto
 4,30
 4,02
-XXXXX9478
+XXXXXXXXX
 0,28
 61,51
 51,69

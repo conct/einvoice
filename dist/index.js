@@ -4240,13 +4240,21 @@ var BON_STARK = [
    * den Zeitpunkt, eine Rechnung nur den Tag. Dazugekommen am 28.11.2026 an
    * einem Tankbeleg, der sonst kein einziges starkes Merkmal trug.
    */
-  /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/
+  /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/,
+  /*
+   * Der angeklebte Kartenbeleg: "BNr 1757" (Belegnummer des Terminals, NICHT
+   * die Bonnummer - die steht bei Diska in der Spaltentabelle), Terminal-ID
+   * und Transaktionsnummer. Diska, 24.11.2026, Rohtext von CHOOZY.
+   */
+  /\bbnr\.?\s*[:.#]?\s*\d{2,}/i,
+  /\bterminal\S*[-\s]?id\b|\bta[-\s]?nr\.?\s*\d/i
 ];
 var BON_SCHWACH = [
   /steuer\s*%/i,
   /\bkassenbon\b|\bkassenbeleg\b/i,
   /\bgegeben\b|\bbar\s+gegeben\b/i,
-  /\btse\b|signaturz(?:ä|ae)hler/i
+  /\btse\b|signaturz(?:ä|ae)hler/i,
+  /\bposten\s*:\s*\d/i
 ];
 function istKassenbon(zeilen) {
   const stark = BON_STARK.filter((muster) => zeilen.some((zeile) => muster.test(zeile))).length;
@@ -4269,7 +4277,7 @@ var DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
 function steuerprobe(zeilen, nimm, hinweise) {
   const vorkommen = /* @__PURE__ */ new Map();
   for (const zeile of zeilen) {
-    for (const treffer2 of zeile.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
+    for (const treffer2 of zeile.matchAll(/(?:^|[^\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
       const wert = betragAus(treffer2[1] ?? "");
       if (wert === void 0 || wert <= 0) continue;
       const alt = vorkommen.get(wert);
@@ -4425,7 +4433,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
   if (ohneBetragTeil.length && ohneBetragTeil.length < roh.length && ohneBetragTeil.every((satz) => satz.satz > 0)) {
     const vorrat = /* @__PURE__ */ new Set();
     for (const zeile of zeilen) {
-      for (const treffer of zeile.matchAll(/(?<![\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+      for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
         const zahl4 = betragAus(treffer[1] ?? "");
         if (zahl4 !== void 0 && zahl4 > 0) vorrat.add(zahl4);
       }
@@ -4616,6 +4624,15 @@ function betragUnter(zeilen, stelle) {
   }
   return void 0;
 }
+function widerspruch(zeilen, beschriftung) {
+  const werte = /* @__PURE__ */ new Set();
+  zeilen.forEach((zeile, stelle) => {
+    if (!beschriftung.test(zeile)) return;
+    const wert = betragUnter(zeilen, stelle);
+    if (wert !== void 0 && wert > 0) werte.add(wert);
+  });
+  return werte.size > 1;
+}
 function zerrissen(zeilen, beschriftung) {
   const werte = /* @__PURE__ */ new Map();
   zeilen.forEach((zeile, stelle) => {
@@ -4642,6 +4659,10 @@ function bonUebersicht(zeilen, funde, nimm, hinweise) {
   } else if (!nettoFund && !steuerFund) {
     x = zerrissen(zeilen, UEBERSICHT_NETTO);
     y = zerrissen(zeilen, UEBERSICHT_STEUER);
+  }
+  if ((!x || !y) && !nettoFund && !steuerFund) {
+    if (widerspruch(zeilen, UEBERSICHT_NETTO) || widerspruch(zeilen, UEBERSICHT_STEUER)) return false;
+    return ohneBeschriftung(zeilen, brutto, nimm, hinweise, x?.wert, y?.wert);
   }
   if (!x || !y) return false;
   const umsatz = round(x.wert + y.wert);
@@ -4684,6 +4705,49 @@ function bonUebersicht(zeilen, funde, nimm, hinweise) {
     `Steuer\xFCbersicht passt nicht zur Summe: ${komma(x.wert)} + ${komma(y.wert)} = ${komma(umsatz)}, bezahlt ${komma(brutto)}.` + (loesungen.length > 1 ? " Mehrere Abzugszeilen k\xE4men in Frage, deshalb bleiben Netto und Steuer leer." : " Netto und Steuer bleiben leer.")
   );
   return false;
+}
+function ohneBeschriftung(zeilen, brutto, nimm, hinweise, nettoGelesen, steuerGelesen) {
+  const positiv = /* @__PURE__ */ new Set();
+  const negativ = /* @__PURE__ */ new Set();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(-?)(\d{1,5},\d{2})(?!\d)/g)) {
+      const zahl4 = betragAus(treffer[2] ?? "");
+      if (zahl4 === void 0 || zahl4 <= 0) continue;
+      (treffer[1] ? negativ : positiv).add(zahl4);
+    }
+  }
+  const loesungen = [];
+  for (const n of positiv) {
+    for (const s of positiv) {
+      if (s >= n || s > n * HOECHSTSATZ + 0.01) continue;
+      if (nettoGelesen !== void 0 && n !== nettoGelesen) continue;
+      if (steuerGelesen !== void 0 && s !== steuerGelesen) continue;
+      const u = round(n + s);
+      if (!positiv.has(u) || Math.abs(u - brutto) <= 0.01) continue;
+      for (const a of negativ) {
+        for (const b of negativ) {
+          if (a === b || !negativ.has(round(a + b))) continue;
+          if (b > a * HOECHSTSATZ + 0.01) continue;
+          const netto = round(n - a);
+          const steuer = round(s - b);
+          if (netto <= 0 || steuer < 0 || steuer > netto * HOECHSTSATZ + 0.01) continue;
+          if (Math.abs(round(netto + steuer) - brutto) > 0.01) continue;
+          loesungen.push({ netto, steuer, n, s, a, b });
+        }
+      }
+    }
+  }
+  const verschieden = new Set(loesungen.map((l2) => `${l2.netto}|${l2.steuer}`));
+  if (verschieden.size !== 1) return false;
+  const [l] = loesungen;
+  if (!l) return false;
+  const beleg = `${komma(l.n)} + ${komma(l.s)}, Abzug -${komma(l.a)} -${komma(l.b)}`;
+  nimm("netto", l.netto.toFixed(2), "geraten", beleg);
+  nimm("steuer", l.steuer.toFixed(2), "geraten", beleg);
+  hinweise.push(
+    `Netto und Steuer sind verrechnet: Umsatz ${komma(l.n)} + ${komma(l.s)} = ${komma(round(l.n + l.s))}, abz\xFCglich ${komma(l.a)} und ${komma(l.b)} ergibt die bezahlte Summe ${komma(brutto)}.`
+  );
+  return true;
 }
 function liesBeleg(text2, heute) {
   const zeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
