@@ -5054,6 +5054,15 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     if (zahlen.length === 1 && spalteNetto) {
       netto = zahlen[0];
       brutto = round((zahlen[0] ?? 0) * faktor);
+    } else if (zahlen.length === 1 && eintrag.satz > 0 && !steht(round((zahlen[0] ?? 0) / faktor))) {
+      const steuerBetrag = zahlen[0] ?? 0;
+      const passend = [...gedruckt].find(
+        (kandidat) => kandidat > steuerBetrag && Math.abs(round(kandidat * eintrag.satz / (100 + eintrag.satz)) - steuerBetrag) <= 0.01
+      );
+      if (passend !== void 0) {
+        brutto = passend;
+        netto = round(passend - steuerBetrag);
+      }
     } else if (zahlen.length === 2) {
       const [a = 0, b = 0] = zahlen;
       if (Math.abs(a - b * faktor) <= 0.02) {
@@ -5134,13 +5143,27 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const nahe = (wert) => wert !== void 0 && Math.abs(wert - brutto) <= 0.02;
     const zeuge = zeilen.filter((zeile) => /^[\d.,]+\s*(?:€|EUR)?$/i.test(zeile)).map((zeile) => betragAus(zeile)).find(nahe) ?? zeilen.filter((zeile) => /sum(?:m)?e|gesamt|total/i.test(zeile)).map((zeile) => betragAmZeilenende(zeile)).find(nahe);
     const betrag = zeuge ?? brutto;
-    nimm("brutto", betrag.toFixed(2), zeuge !== void 0 ? "geprueft" : "muster", beleg);
-    nimm("netto", netto.toFixed(2), "muster", beleg);
-    nimm("steuer", round(betrag - netto).toFixed(2), "muster", beleg);
-    abgeleitet = true;
-    hinweise.push(
-      `Als Kassenbon gelesen, Betrag aus der Steuertabelle: ${saetze.map((zeile) => `${zeile.satz.toFixed(2).replace(".", ",")} % auf ${zeile.brutto.toFixed(2).replace(".", ",")}`).join(", ")}.`
-    );
+    const vorkommen = /* @__PURE__ */ new Map();
+    for (const zeile of zeilen) {
+      for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+        const zahl5 = betragAus(treffer[1] ?? "");
+        if (zahl5 !== void 0) vorkommen.set(zahl5, (vorkommen.get(zahl5) ?? 0) + 1);
+      }
+    }
+    const groesser = [...vorkommen].filter(([zahl5, anzahl]) => anzahl >= 2 && zahl5 > betrag + 0.02).map(([zahl5]) => zahl5);
+    if (groesser.length) {
+      hinweise.push(
+        `Die Steuertabelle ergibt ${betrag.toFixed(2).replace(".", ",")}, aber ${groesser.map((zahl5) => zahl5.toFixed(2).replace(".", ",")).join(" und ")} steht mehrfach auf dem Bon. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
+      );
+    } else {
+      nimm("brutto", betrag.toFixed(2), zeuge !== void 0 ? "geprueft" : "muster", beleg);
+      nimm("netto", netto.toFixed(2), "muster", beleg);
+      nimm("steuer", round(betrag - netto).toFixed(2), "muster", beleg);
+      abgeleitet = true;
+      hinweise.push(
+        `Als Kassenbon gelesen, Betrag aus der Steuertabelle: ${saetze.map((zeile) => `${zeile.satz.toFixed(2).replace(".", ",")} % auf ${zeile.brutto.toFixed(2).replace(".", ",")}`).join(", ")}.`
+      );
+    }
   } else {
     const stelle = zeilen.findIndex((zeile) => /^(?:sum(?:m)?e|gesamt|total)\b/i.test(zeile));
     if (stelle !== -1) {

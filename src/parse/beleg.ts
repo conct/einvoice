@@ -826,6 +826,22 @@ function liesKassenbon(
     if (zahlen.length === 1 && spalteNetto) {
       netto = zahlen[0];
       brutto = round((zahlen[0] ?? 0) * faktor);
+    } else if (zahlen.length === 1 && eintrag.satz > 0 && !steht(round((zahlen[0] ?? 0) / faktor))) {
+      /*
+       * DIE ZAHL NEBEN DEM SATZ KANN DIE STEUER SEIN. Netto Marken-Discount
+       * druckt "19% 4,34" - 4,34 ist die Steuer, Brutto 27,18 steht in einer
+       * eigenen Spalte (CHOOZY, 28.11.2026). Als Brutto gelesen ergaebe 4,34
+       * ein Netto von 3,65, das nirgends steht. Als Steuer gehoert sie zu
+       * einem Brutto, das im Text steht - dann gilt diese Deutung.
+       */
+      const steuerBetrag = zahlen[0] ?? 0;
+      const passend = [...gedruckt].find(
+        (kandidat) => kandidat > steuerBetrag && Math.abs(round((kandidat * eintrag.satz) / (100 + eintrag.satz)) - steuerBetrag) <= 0.01,
+      );
+      if (passend !== undefined) {
+        brutto = passend;
+        netto = round(passend - steuerBetrag);
+      }
     } else if (zahlen.length === 2) {
       const [a = 0, b = 0] = zahlen;
       if (Math.abs(a - b * faktor) <= 0.02) {
@@ -979,16 +995,40 @@ function liesKassenbon(
      */
     const betrag = zeuge ?? brutto;
 
-    nimm('brutto', betrag.toFixed(2), zeuge !== undefined ? 'geprueft' : 'muster', beleg);
-    nimm('netto', netto.toFixed(2), 'muster', beleg);
-    nimm('steuer', round(betrag - netto).toFixed(2), 'muster', beleg);
-    abgeleitet = true;
+    /*
+     * DIE GEGENPROBE: Steht ein GROESSERER Betrag mehrfach frei im Text, ist
+     * das Tabellenergebnis eine Teilsumme. Bei Netto Marken-Discount war die
+     * 7-%-Zeile als "73" verlesen; die Tabelle ergab 27,18 (oder vorher
+     * 4,34), waehrend 39,12 viermal dastand (CHOOZY, 28.11.2026). Bei allen
+     * gelungenen Belegen IST die mehrfach gedruckte Summe das Ergebnis.
+     */
+    const vorkommen = new Map<number, number>();
+    for (const zeile of zeilen) {
+      for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+        const zahl = betragAus(treffer[1] ?? '');
+        if (zahl !== undefined) vorkommen.set(zahl, (vorkommen.get(zahl) ?? 0) + 1);
+      }
+    }
+    const groesser = [...vorkommen].filter(([zahl, anzahl]) => anzahl >= 2 && zahl > betrag + 0.02).map(([zahl]) => zahl);
+    if (groesser.length) {
+      hinweise.push(
+        `Die Steuertabelle ergibt ${betrag.toFixed(2).replace('.', ',')}, aber ${groesser
+          .map((zahl) => zahl.toFixed(2).replace('.', ','))
+          .join(' und ')} steht mehrfach auf dem Bon. Der Betrag bleibt leer, damit keine Teilsumme in die`
+        + ' Buchhaltung geraet.',
+      );
+    } else {
+      nimm('brutto', betrag.toFixed(2), zeuge !== undefined ? 'geprueft' : 'muster', beleg);
+      nimm('netto', netto.toFixed(2), 'muster', beleg);
+      nimm('steuer', round(betrag - netto).toFixed(2), 'muster', beleg);
+      abgeleitet = true;
 
-    hinweise.push(
-      `Als Kassenbon gelesen, Betrag aus der Steuertabelle: ${saetze
-        .map((zeile) => `${zeile.satz.toFixed(2).replace('.', ',')} % auf ${zeile.brutto.toFixed(2).replace('.', ',')}`)
-        .join(', ')}.`,
-    );
+      hinweise.push(
+        `Als Kassenbon gelesen, Betrag aus der Steuertabelle: ${saetze
+          .map((zeile) => `${zeile.satz.toFixed(2).replace('.', ',')} % auf ${zeile.brutto.toFixed(2).replace('.', ',')}`)
+          .join(', ')}.`,
+      );
+    }
   } else {
     /*
      * Ohne Steuertabelle bleibt die Summenzeile. Auch sie kann zerlegt sein -

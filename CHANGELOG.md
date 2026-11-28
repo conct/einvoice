@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.6
+npm install git+https://github.com/conct/einvoice.git#v5.7.7
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,20 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.7 – 28.11.2026 · Gegenprobe gegen Teilsummen, Steuer neben dem Satz
+
+Gemessen an einem zweiten Foto des Netto-Bons (CHOOZY): v5.7.6 lieferte
+4,34 statt 39,12, ohne Warnung. Die Kasse druckt neben den Satz die Steuer
+(„19% 4,34“), und die 7-%-Zeile war als „73“ verlesen.
+
+- **Gegenprobe:** Steht ein größerer Betrag mehrfach frei auf dem Bon, wird
+  kein kleineres Ergebnis der Steuertabelle genommen. Der Betrag bleibt leer,
+  ein Hinweis nennt beide Zahlen. Bei allen gelungenen Belegen ist die
+  mehrfach gedruckte Summe selbst das Ergebnis.
+- **Steuer neben dem Satz:** Steht neben einem Satz nur eine Zahl, deren
+  Netto (als Brutto gelesen) nirgends steht, die aber genau die Steuer eines
+  gedruckten Betrags ist, gilt sie als Steuer („19% 4,34“ zu 27,18).
 
 ## v5.7.6 – 28.11.2026 · Gemischte Lesefehler bei Komma und Punkt
 
