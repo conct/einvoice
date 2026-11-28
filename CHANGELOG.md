@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.6
+npm install git+https://github.com/conct/einvoice.git#v5.8.7
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,14 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.7 – 29.11.2026 · Ortszeile als Rechnungsdatum
+
+- Als letzter Rückfall gilt eine Zeile, die nur aus Ort, Komma und Datum
+  besteht („Pullach, 26.11.2026“), als Rechnungsdatum. Nur wenn kein anderes
+  Datum gefunden wurde und genau eine solche Zeile dasteht. Gemessen an der
+  SIXT-Rechnung (CHOOZY), deren übrige Daten Abholung, Rückgabe und Zahlung
+  sind.
 
 ## v5.8.6 – 29.11.2026 · Grafikmatrix in liesPdfText, Spaltenprobe ohne Tabelle
 

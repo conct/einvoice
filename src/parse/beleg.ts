@@ -1853,6 +1853,20 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
     if (tag && allein[0]) nimm('datum', tag, 'muster', allein[0]);
   }
 
+  /*
+   * DIE ORTSZEILE als letzter Rueckfall: "Pullach, 26.11.2026" - Ort, Komma,
+   * Datum, sonst nichts. So steht das Ausstellungsdatum in deutschen
+   * Geschaeftsbriefen, ohne Beschriftung (SIXT, CHOOZY, 29.11.2026). Nur
+   * wenn sonst kein Datum gefunden wurde und genau eine solche Zeile dasteht.
+   */
+  if (!wert('datum')) {
+    const ortszeilen = [
+      ...new Set(zeilen.filter((zeile) => /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\-]+(?: [A-Za-zÄÖÜäöüß.\-]+)?,\s*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}$/.test(zeile))),
+    ];
+    const tag = ortszeilen.length === 1 && ortszeilen[0] ? datumAus(ortszeilen[0]) : undefined;
+    if (tag && ortszeilen[0]) nimm('datum', tag, 'muster', ortszeilen[0]);
+  }
+
   // Ein Zahlungsziel in Tagen statt eines Datums - "zahlbar innerhalb von 14 Tagen".
   const datum = wert('datum');
   if (!wert('faellig') && datum) {

@@ -47,3 +47,27 @@ describe('Positionen in der Grafikmatrix', () => {
     expect(v).toMatchObject({ nummer: '1001020004043601', datum: '2026-11-26', brutto: 194.93, netto: 163.81, steuer: 31.12 });
   });
 });
+
+/*
+ * Die echte SIXT-Rechnung nennt das Rechnungsdatum nur als Ortszeile
+ * "Pullach, 26.11.2026"; die anderen Daten sind Abholung, Rueckgabe und
+ * Zahlung (CHOOZY, 29.11.2026).
+ */
+describe('Die Ortszeile als Datum', () => {
+  const TEXT = `Sixt GmbH & Co. Autovermietung KG
+Pullach, 26.11.2026
+Rechn. Nr.: 1001020004043601
+27.11.2026 / 10:00 Station: Dresden Truck Center
+27.11.2026 / 14:00 Station: Dresden Truck Center
+PayPal 25.11.2026 194,93 EUR
+Bruttogesamtbetrag 194,93 EUR`;
+
+  it('nimmt "Ort, Datum", wenn sonst kein Rechnungsdatum dasteht', () => {
+    expect(liesBeleg(TEXT, '2026-11-29').vorschlag.datum).toBe('2026-11-26');
+  });
+
+  it('laesst ein beschriftetes Rechnungsdatum vorgehen', () => {
+    const v = liesBeleg(`${TEXT}\nRechnungsdatum: 28.11.2026`, '2026-11-29').vorschlag;
+    expect(v.datum).toBe('2026-11-28');
+  });
+});

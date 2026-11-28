@@ -5730,6 +5730,13 @@ function liesBeleg(text2, heute) {
     const tag = allein.length === 1 && allein[0] ? datumAus(allein[0]) : void 0;
     if (tag && allein[0]) nimm("datum", tag, "muster", allein[0]);
   }
+  if (!wert("datum")) {
+    const ortszeilen = [
+      ...new Set(zeilen.filter((zeile) => /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\-]+(?: [A-Za-zÄÖÜäöüß.\-]+)?,\s*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}$/.test(zeile)))
+    ];
+    const tag = ortszeilen.length === 1 && ortszeilen[0] ? datumAus(ortszeilen[0]) : void 0;
+    if (tag && ortszeilen[0]) nimm("datum", tag, "muster", ortszeilen[0]);
+  }
   const datum = wert("datum");
   if (!wert("faellig") && datum) {
     const zeile = zeilen.find((z) => ZIELZEILE.test(z));
