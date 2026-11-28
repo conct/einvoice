@@ -113,3 +113,23 @@ describe('Das fuenfte Netto-Foto', () => {
     expect(v.absender).toBe('Netto');
   });
 });
+
+/*
+ * Ein anderer Netto (Pirna, 15.07.2026, CHOOZY 29.11.2026). Bis 5.8.8 kam
+ * eine Steuer von 291.493.807 EUR heraus - die Ziffern der USt-IdNr. aus
+ * "USt. -ID: DE 291493807". Die Tabelle steht als "19% AUS 39,27 EUR
+ * 6,27 EUR", das Datum als "Beg. 2026-07-15 08:38:30".
+ */
+describe('Netto Pirna', () => {
+  const text = (JSON.parse(readFileSync(new URL('./netto-pirna.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(text, '2026-11-29').vorschlag;
+
+  it('nimmt die USt-IdNr. nie als Steuer', () => {
+    expect(v.steuer).toBe(6.27);
+    expect(v.ustId).toBe('DE291493807');
+  });
+
+  it('liest Betrag, Datum und den Laden', () => {
+    expect(v).toMatchObject({ brutto: 39.27, netto: 33, datum: '2026-07-15', absender: 'Netto' });
+  });
+});

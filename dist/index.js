@@ -4897,6 +4897,8 @@ var BON_STARK = [
    * einem Tankbeleg, der sonst kein einziges starkes Merkmal trug.
    */
   /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/,
+  // Zaehler der Sicherheitseinrichtung: "TrNr:1391166", "SigZ:3225002" (Netto Pirna).
+  /\b(?:trnr|sigz)\s*:\s*\d/i,
   /*
    * Der angeklebte Kartenbeleg: "BNr 1757" (Belegnummer des Terminals, NICHT
    * die Bonnummer - die steht bei Diska in der Spaltentabelle), Terminal-ID
@@ -5129,7 +5131,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const satz = betragAus(treffer[2] ?? "");
     const rest = treffer[3] ?? "";
     if (satz === void 0 || satz > 30) return;
-    const worte = rest.replace(/-?\d[\d.,]*/g, " ").replace(/\b(?:EUR|CHF|USD|GBP)\b/gi, " ").replace(/[€%*.,;:|_-]/g, " ").replace(/\b[A-Za-z]\b/g, " ").trim();
+    const worte = rest.replace(/-?\d[\d.,]*/g, " ").replace(/\b(?:EUR|CHF|USD|GBP)\b/gi, " ").replace(/\baus\b/gi, " ").replace(/[€%*.,;:|_-]/g, " ").replace(/\b[A-Za-z]\b/g, " ").trim();
     if (worte) return;
     const betraege = (rest.match(/-?\d[\d.,]*\d|-?\d/g) ?? []).map((stueck) => betragAus(stueck)).filter((zahl5) => zahl5 !== void 0);
     roh.push({ satz, betraege, zeile, stelle, kennung: (treffer[1] ?? "").toUpperCase() || void 0 });
@@ -5443,7 +5445,8 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const ziffern = (rein.match(/\d/g) ?? []).length;
     return rein.length >= 3 && rein.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(rein) && !/^\d/.test(rein) && // "*000005 Diesel", "#A" - Posten und Kennzeichen, kein Name.
     !/^[*#•+=~]/.test(rein) && !/\d{4}/.test(rein) && // Ein Preis macht eine Zeile zum Posten: "MINI ROMANA 0,99".
-    !/\d,\d{2}\b/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && !BONKOPF.test(rein);
+    !/\d,\d{2}\b/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && // "Netto" allein ist der Laden (Netto Marken-Discount), keine Spaltenueberschrift.
+    (!BONKOPF.test(rein) || /^Netto(?:\s+Marken-?\s?Discount)?$/.test(rein));
   };
   const adresse = zeilen.slice(0, 12).find((zeile) => STRASSE.test(zeile)) ?? zeilen.find((zeile) => STRASSE.test(zeile));
   if (adresse) {
@@ -5669,15 +5672,16 @@ function liesBeleg(text2, heute) {
       const datum2 = datumAus(zeile);
       if (datum2) nimm("datum", datum2, "muster", zeile);
     }
-    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile)) {
+    const mitCent = /\d[.,]\d{2}(?!\d)[^0-9]*$/.test(zeile);
+    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== void 0) nimm("brutto", betrag.toFixed(2), "muster", zeile);
     }
-    if (NETTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile)) {
+    if (NETTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== void 0) nimm("netto", betrag.toFixed(2), "muster", zeile);
     }
-    if (STEUERZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/ust[\s-]*id/i.test(zeile)) {
+    if (STEUERZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/ust\.?[\s-]*id/i.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== void 0) nimm("steuer", betrag.toFixed(2), "muster", zeile);
     }
@@ -5726,6 +5730,10 @@ function liesBeleg(text2, heute) {
         String(wann.getDate()).padStart(2, "0")
       ].join("-");
       nimm("datum", tag, "muster", vonDerKasse);
+    } else if (zeilen.some((zeile) => /\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(zeile))) {
+      const zeile = zeilen.find((z) => /\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(z)) ?? "";
+      const tag = zeile.match(/\b(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}/)?.[1];
+      if (tag) nimm("datum", tag, "muster", zeile);
     } else {
       const MIT_UHR = /\b(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4})\s+\d{1,2}:\d{2}\b/;
       const mitUhr = zeilen.find((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s+\d{1,2}:\d{2}/.test(zeile)) ?? zeilen.find((zeile) => MIT_UHR.test(zeile) && !/bis|g(?:ü|ue)ltig|ablauf|frist/i.test(zeile));

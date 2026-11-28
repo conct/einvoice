@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.8
+npm install git+https://github.com/conct/einvoice.git#v5.8.9
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,19 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.9 – 29.11.2026 · USt-IdNr. ist nie ein Betrag
+
+Gemessen an einem Netto-Bon aus Pirna (Rohtext von CHOOZY): Die Steuer kam
+als 291.493.807 EUR heraus, aus „USt. -ID: DE 291493807“.
+
+- Die Ausnahme für die USt-IdNr. kennt jetzt auch „USt.-ID“ mit Punkt.
+- Brutto, Netto und Steuer aus beschrifteten Zeilen verlangen zwei
+  Nachkommastellen; eine ganze Zahl ist nie ein Rechnungsbetrag.
+- Tabellenzeile „19% AUS 39,27 EUR 6,27 EUR“ wird gelesen.
+- „TrNr:“ und „SigZ:“ (Zähler der TSE) sind starke Bon-Merkmale.
+- TSE-Zeitstempel auch mit Leerzeichen statt „T“ („2026-07-15 08:38:30“).
+- „Netto“ allein über der Anschrift ist der Laden, keine Spaltenüberschrift.
 
 ## v5.8.8 – 29.11.2026 · Bonnummer unter ihrer Beschriftung
 

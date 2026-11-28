@@ -302,6 +302,8 @@ const BON_STARK: RegExp[] = [
    * einem Tankbeleg, der sonst kein einziges starkes Merkmal trug.
    */
   /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/,
+  // Zaehler der Sicherheitseinrichtung: "TrNr:1391166", "SigZ:3225002" (Netto Pirna).
+  /\b(?:trnr|sigz)\s*:\s*\d/i,
   /*
    * Der angeklebte Kartenbeleg: "BNr 1757" (Belegnummer des Terminals, NICHT
    * die Bonnummer - die steht bei Diska in der Spaltentabelle), Terminal-ID
@@ -613,6 +615,8 @@ function liesKassenbon(
     const worte = rest
       .replace(/-?\d[\d.,]*/g, ' ')
       .replace(/\b(?:EUR|CHF|USD|GBP)\b/gi, ' ')
+      // "19% AUS 39,27 EUR 6,27 EUR" - Netto Pirna (29.11.2026).
+      .replace(/\baus\b/gi, ' ')
       .replace(/[€%*.,;:|_-]/g, ' ')
       .replace(/\b[A-Za-z]\b/g, ' ')
       .trim();
@@ -1254,7 +1258,8 @@ function liesKassenbon(
       !rein.includes(':') &&
       ziffern <= rein.length / 4 &&
       !STRASSE.test(rein) &&
-      !BONKOPF.test(rein)
+      // "Netto" allein ist der Laden (Netto Marken-Discount), keine Spaltenueberschrift.
+      (!BONKOPF.test(rein) || /^Netto(?:\s+Marken-?\s?Discount)?$/.test(rein))
     );
   };
 
@@ -1717,17 +1722,25 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
     }
 
     // "Rechnungsbetrag netto: 12,87" ist kein Brutto (WIRmachenDRUCK).
-    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile)) {
+    /*
+     * EIN BETRAG HAT CENT. "USt. -ID: DE 291493807" wurde zur Steuer von
+     * 291.493.807 EUR (Netto Pirna, CHOOZY, 29.11.2026) - die Ausnahme fuer
+     * die USt-IdNr. kannte den Punkt in "USt." nicht. Brutto, Netto und
+     * Steuer verlangen deshalb zwei Nachkommastellen am Zeilenende.
+     */
+    const mitCent = /\d[.,]\d{2}(?!\d)[^0-9]*$/.test(zeile);
+
+    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== undefined) nimm('brutto', betrag.toFixed(2), 'muster', zeile);
     }
 
-    if (NETTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile)) {
+    if (NETTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== undefined) nimm('netto', betrag.toFixed(2), 'muster', zeile);
     }
 
-    if (STEUERZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/ust[\s-]*id/i.test(zeile)) {
+    if (STEUERZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/ust\.?[\s-]*id/i.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== undefined) nimm('steuer', betrag.toFixed(2), 'muster', zeile);
     }
@@ -1837,6 +1850,14 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
       ].join('-') as IsoDate;
 
       nimm('datum', tag, 'muster', vonDerKasse);
+    } else if (zeilen.some((zeile) => /\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(zeile))) {
+      /*
+       * ISO mit Leerzeichen statt "T": "Beg. 2026-07-15 08:38:30" (Netto
+       * Pirna, 29.11.2026). Ohne Zeitzone ist es Ortszeit - der Tag steht da.
+       */
+      const zeile = zeilen.find((z) => /\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(z)) ?? '';
+      const tag = zeile.match(/\b(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}/)?.[1];
+      if (tag) nimm('datum', tag as IsoDate, 'muster', zeile);
     } else {
       /*
        * Sonst eine Zeile, die MIT einem Datum beginnt und eine Uhrzeit
