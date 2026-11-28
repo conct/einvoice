@@ -400,6 +400,12 @@ function steuerprobe(
   zeilen: readonly string[],
   nimm: (feld: Belegfeld, wert: string, sicherheit: Sicherheit, beleg: string) => void,
   hinweise: string[],
+  /**
+   * Auf einer Rechnung (kein Bon) muss das Brutto der GROESSTE Betrag sein.
+   * Sonst koennte eine Zwischensumme mit passender Steuer durchrutschen. Auf
+   * einem Bon gilt das nicht: Dort steht das gegebene Geld darueber.
+   */
+  groessterBetrag = false,
 ): boolean {
   const vorkommen = new Map<number, { anzahl: number; zeile: string }>();
   for (const zeile of zeilen) {
@@ -423,6 +429,7 @@ function steuerprobe(
   treffer.sort((a, b) => b.anzahl - a.anzahl);
   const [erster, zweiter] = treffer;
   if (!erster || (zweiter && zweiter.anzahl === erster.anzahl && zweiter.brutto !== erster.brutto)) return false;
+  if (groessterBetrag && Math.max(...vorkommen.keys()) !== erster.brutto) return false;
 
   const netto = Math.round((erster.brutto - erster.steuer) * 100) / 100;
   nimm('brutto', erster.brutto.toFixed(2), 'muster', erster.zeile);
@@ -430,7 +437,7 @@ function steuerprobe(
   nimm('netto', netto.toFixed(2), 'geraten', erster.zeile);
   hinweise.push(
     `Betrag aus der Steuerprobe: ${erster.steuer.toFixed(2).replace('.', ',')} ist ${erster.satz} % Steuer in `
-    + `${erster.brutto.toFixed(2).replace('.', ',')}. Bitte mit dem Bon vergleichen.`,
+    + `${erster.brutto.toFixed(2).replace('.', ',')}. Bitte mit dem Beleg vergleichen.`,
   );
   return true;
 }
@@ -1455,10 +1462,30 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    * schwach, und es steht auch so da - "geraten". Auf fast jeder Rechnung
    * steht der Briefkopf oben, aber eben nicht auf jeder.
    */
+  /*
+   * DIE RUECKSENDEZEILE einer DIN-Anschrift: "Max Muster, Musterweg 63,
+   * 01833 Musterdorf" - eine Zeile mit Kommas, Strasse und Postleitzahl, oben
+   * ueber dem Anschriftenfeld. Sie nennt den Rechnungssteller; die Zeilen
+   * darunter sind der EMPFAENGER. Abfotografierte A4-Rechnung, CHOOZY,
+   * 28.11.2026: Vorher wurde die Anrede "Herr" zum Absender.
+   */
+  const ruecksendung = zeilen
+    .slice(0, 6)
+    .map((zeile) => zeile.match(/^([^,]{3,60}),\s*([^,]+),\s*\d{5}\s+\S/))
+    .find(
+      (treffer) =>
+        treffer &&
+        /(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d/i.test(treffer[2] ?? '') &&
+        !STRASSE.test(treffer[1] ?? ''),
+    );
+  if (ruecksendung?.[1]) nimm('absender', ruecksendung[1].trim(), 'muster', ruecksendung[0]);
+
   const name = zeilen
     .slice(0, 8)
     .find(
       (zeile) =>
+        // Eine Anrede ist kein Absender.
+        !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) &&
         zeile.length >= 3 &&
         zeile.length <= 60 &&
         /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) &&
@@ -1524,6 +1551,17 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
     }
   }
 
+  /*
+   * EINE ABFOTOGRAFIERTE RECHNUNG (CHOOZY, 28.11.2026): Die Erkennung
+   * trennt Beschriftungs- und Wertespalte. "Datum:" steht allein, "30.08.2026"
+   * ebenso; "Gesamtbetrag" weit weg von 208,25.
+   */
+  if (!wert('datum') && zeilen.some((zeile) => /(?:^|\s)datum\s*:?$/i.test(zeile))) {
+    const allein = [...new Set(zeilen.filter((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}$/.test(zeile)))];
+    const tag = allein.length === 1 && allein[0] ? datumAus(allein[0]) : undefined;
+    if (tag && allein[0]) nimm('datum', tag, 'muster', allein[0]);
+  }
+
   // Ein Zahlungsziel in Tagen statt eines Datums - "zahlbar innerhalb von 14 Tagen".
   const datum = wert('datum');
   if (!wert('faellig') && datum) {
@@ -1533,6 +1571,25 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
       nimm('faellig', plusTage(datum as IsoDate, Number(tage)), 'geraten', zeile);
     }
   }
+
+  /* Die USt-IdNr. nackt in einer eigenen Zeile - nur mit gueltiger Pruefziffer. */
+  if (!wert('ustId')) {
+    for (const zeile of zeilen) {
+      const blank = zeile.match(/^([A-Z]{2}\s?\d[\d\s]{6,})$/)?.[1]?.replace(/\s/g, '');
+      if (blank && isPlausibleVatId(blank) && blank.startsWith('DE') && deutscheUstIdStimmt(blank)) {
+        nimm('ustId', blank, 'geprueft', zeile);
+        break;
+      }
+    }
+  }
+
+  /*
+   * Die Steuerprobe auch auf einer Rechnung, wenn sonst kein Betrag da ist:
+   * 33,25 ist genau 19 % Steuer in 208,25, und 208,25 ist der groesste
+   * Betrag. Netto ist dann errechnet - die Rechenprobe unten darf es nicht
+   * noch einmal bestaetigen.
+   */
+  const rechnungsprobe = !istBon && !wert('brutto') ? steuerprobe(zeilen, nimm, hinweise, true) : false;
 
   const verrechnet = istBon && !bonAbgeleitet ? bonUebersicht(zeilen, funde, nimm, hinweise) : false;
 
@@ -1548,7 +1605,7 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    * NICHT beim Bon: Dort sind Netto und Steuer aus dem Brutto zurueckgerechnet,
    * die Probe ginge also immer auf und bestaetigte nur sich selbst.
    */
-  if (brutto && netto && steuer && !bonAbgeleitet && !verrechnet) {
+  if (brutto && netto && steuer && !bonAbgeleitet && !verrechnet && !rechnungsprobe) {
     const summe = round(Number(netto) + Number(steuer));
     const fund = funde.find((f) => f.feld === 'brutto');
     if (fund && Math.abs(summe - Number(brutto)) <= 0.02) {

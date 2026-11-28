@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.1
+npm install git+https://github.com/conct/einvoice.git#v5.7.2
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,26 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.2 – 28.11.2026 · Abfotografierte A4-Rechnung
+
+Gemessen an einer Dienstleisterrechnung (Rohtext von CHOOZY, geschwärzt).
+Die Erkennung trennt Beschriftungs- und Wertespalte. Vorher kam nur die
+Nummer, und als Absender die Anrede „Herr“.
+
+- Die **Steuerprobe** läuft auch auf Rechnungen, wenn sonst kein Betrag
+  gefunden wird: 33,25 ist 19 % Steuer in 208,25. Auf einer Rechnung muss
+  der Kandidat zusätzlich der größte Betrag sein, damit keine Zwischensumme
+  durchrutscht. Netto gilt dann als `geraten`, die Rechenprobe bestätigt sich
+  nicht selbst.
+- **Datum** neben einer allein stehenden Beschriftung „Datum:“, wenn genau
+  ein Datum allein in einer Zeile steht.
+- **USt-IdNr.** nackt in eigener Zeile auch auf Rechnungen, wie bisher nur
+  mit gültiger Prüfziffer.
+- **Absender:** Eine Anrede („Herr“, „Frau“, „Firma“) ist nie ein Absender.
+  Die Rücksendezeile über dem Anschriftenfeld („Name, Straße Nr., PLZ Ort“)
+  nennt den Rechnungssteller und hat Vorrang.
+- Der Hinweis der Steuerprobe sagt „Beleg“ statt „Bon“.
 
 ## v5.7.1 – 28.11.2026 · Mehrheit statt Ausschluss beim Dezimalzeichen
 

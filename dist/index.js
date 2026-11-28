@@ -4841,7 +4841,7 @@ var BON_STEUERSATZ = (
 );
 var GRENZE = (wort) => new RegExp("\\b" + wort + "\\b", "i");
 var DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
-function steuerprobe(zeilen, nimm, hinweise) {
+function steuerprobe(zeilen, nimm, hinweise, groessterBetrag = false) {
   const vorkommen = /* @__PURE__ */ new Map();
   for (const zeile of zeilen) {
     for (const treffer2 of zeile.matchAll(/(?:^|[^\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
@@ -4862,12 +4862,13 @@ function steuerprobe(zeilen, nimm, hinweise) {
   treffer.sort((a, b) => b.anzahl - a.anzahl);
   const [erster, zweiter] = treffer;
   if (!erster || zweiter && zweiter.anzahl === erster.anzahl && zweiter.brutto !== erster.brutto) return false;
+  if (groessterBetrag && Math.max(...vorkommen.keys()) !== erster.brutto) return false;
   const netto = Math.round((erster.brutto - erster.steuer) * 100) / 100;
   nimm("brutto", erster.brutto.toFixed(2), "muster", erster.zeile);
   nimm("steuer", erster.steuer.toFixed(2), "muster", erster.zeile);
   nimm("netto", netto.toFixed(2), "geraten", erster.zeile);
   hinweise.push(
-    `Betrag aus der Steuerprobe: ${erster.steuer.toFixed(2).replace(".", ",")} ist ${erster.satz} % Steuer in ${erster.brutto.toFixed(2).replace(".", ",")}. Bitte mit dem Bon vergleichen.`
+    `Betrag aus der Steuerprobe: ${erster.steuer.toFixed(2).replace(".", ",")} ist ${erster.satz} % Steuer in ${erster.brutto.toFixed(2).replace(".", ",")}. Bitte mit dem Beleg vergleichen.`
   );
   return true;
 }
@@ -5373,8 +5374,15 @@ function liesBeleg(text2, heute) {
       break;
     }
   }
+  const ruecksendung = zeilen.slice(0, 6).map((zeile) => zeile.match(/^([^,]{3,60}),\s*([^,]+),\s*\d{5}\s+\S/)).find(
+    (treffer) => treffer && /(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d/i.test(treffer[2] ?? "") && !STRASSE.test(treffer[1] ?? "")
+  );
+  if (ruecksendung?.[1]) nimm("absender", ruecksendung[1].trim(), "muster", ruecksendung[0]);
   const name = zeilen.slice(0, 8).find(
-    (zeile) => zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && !/^\d/.test(zeile)
+    (zeile) => (
+      // Eine Anrede ist kein Absender.
+      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && !/^\d/.test(zeile)
+    )
   );
   if (name) nimm("absender", name, "geraten", name);
   const wert = (feld) => funde.find((fund) => fund.feld === feld)?.wert;
@@ -5399,6 +5407,11 @@ function liesBeleg(text2, heute) {
       if (mitUhr && tag) nimm("datum", tag, "muster", mitUhr);
     }
   }
+  if (!wert("datum") && zeilen.some((zeile) => /(?:^|\s)datum\s*:?$/i.test(zeile))) {
+    const allein = [...new Set(zeilen.filter((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}$/.test(zeile)))];
+    const tag = allein.length === 1 && allein[0] ? datumAus(allein[0]) : void 0;
+    if (tag && allein[0]) nimm("datum", tag, "muster", allein[0]);
+  }
   const datum = wert("datum");
   if (!wert("faellig") && datum) {
     const zeile = zeilen.find((z) => ZIELZEILE.test(z));
@@ -5407,11 +5420,21 @@ function liesBeleg(text2, heute) {
       nimm("faellig", plusTage(datum, Number(tage)), "geraten", zeile);
     }
   }
+  if (!wert("ustId")) {
+    for (const zeile of zeilen) {
+      const blank = zeile.match(/^([A-Z]{2}\s?\d[\d\s]{6,})$/)?.[1]?.replace(/\s/g, "");
+      if (blank && isPlausibleVatId(blank) && blank.startsWith("DE") && deutscheUstIdStimmt(blank)) {
+        nimm("ustId", blank, "geprueft", zeile);
+        break;
+      }
+    }
+  }
+  const rechnungsprobe = !istBon && !wert("brutto") ? steuerprobe(zeilen, nimm, hinweise, true) : false;
   const verrechnet = istBon && !bonAbgeleitet ? bonUebersicht(zeilen, funde, nimm, hinweise) : false;
   const brutto = wert("brutto");
   const netto = wert("netto");
   const steuer = wert("steuer");
-  if (brutto && netto && steuer && !bonAbgeleitet && !verrechnet) {
+  if (brutto && netto && steuer && !bonAbgeleitet && !verrechnet && !rechnungsprobe) {
     const summe = round(Number(netto) + Number(steuer));
     const fund = funde.find((f) => f.feld === "brutto");
     if (fund && Math.abs(summe - Number(brutto)) <= 0.02) {
