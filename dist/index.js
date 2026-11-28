@@ -4227,14 +4227,20 @@ var NETTOZEILE = /(?:netto(?:betrag|summe)?|summe\s+netto|zwischensumme|gesamt\s
 var STEUERZEILE = /(?:umsatzsteuer|mehrwertsteuer|\bmwst\.?|\bust\.?|\bvat\b)/i;
 var KEINE_ZAHL = /^\D*$/;
 var STRASSE = /(?:stra(?:ß|ss)e|str\.|\bweg\b|\bplatz\b|\ballee\b|\bring\b|\bgasse\b|\bchaussee\b|\bdamm\b)/i;
-var NUR_STRASSE = /^\s*(?:[A-Za-zÄÖÜäöüß.'-]+\s+){0,3}[A-Za-zÄÖÜäöüß.'-]*(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d+\s*[a-zA-Z]?\s*$/i;
+var NUR_STRASSE = /^\s*(?:[A-Za-zÄÖÜäöüß.'-]+\s+){0,3}[A-Za-zÄÖÜäöüß.'-]*(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d+\s*[a-zA-Z]?(?:\s*[-–/]\s*\d+\s*[a-zA-Z]?)?\s*$/i;
 var BONKOPF = /^(?:datum|uhrzeit|filiale|markt\s*nr|kasse|kassierer|bediener|summe|bon|beleg\w*|mwst|netto|steuer|brutto|tel|telefon|fax|www\.|e-?mail|ust|steuer-?nr|vielen\s+dank)\b/i;
 var BON_STARK = [
   /\bbon\s*(?:nr\.?)?\s*[:.#]?\s*\d{2,}/i,
   /\bkasse\s*[:.#]?\s*\d/i,
   /\bfiliale\b/i,
   /r(?:ü|ue)ckgeld/i,
-  /\bec[-\s]?cash\b|\bgirocard\b|\bkartenzahlung\b/i
+  /\bec[-\s]?cash\b|\bgirocard\b|\bkartenzahlung\b/i,
+  /*
+   * Datum MIT Uhrzeit in einer Zeile: "27.11.2026 15:17". Eine Kasse druckt
+   * den Zeitpunkt, eine Rechnung nur den Tag. Dazugekommen am 28.11.2026 an
+   * einem Tankbeleg, der sonst kein einziges starkes Merkmal trug.
+   */
+  /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/
 ];
 var BON_SCHWACH = [
   /steuer\s*%/i,
@@ -4260,7 +4266,43 @@ function deutscheUstIdStimmt(id) {
 var BON_STEUERSATZ = /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/;
 var GRENZE = (wort) => new RegExp("\\b" + wort + "\\b", "i");
 var DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
-function liesKassenbon(zeilen, nimm, hinweise) {
+function steuerprobe(zeilen, nimm, hinweise) {
+  const vorkommen = /* @__PURE__ */ new Map();
+  for (const zeile of zeilen) {
+    for (const treffer2 of zeile.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
+      const wert = betragAus(treffer2[1] ?? "");
+      if (wert === void 0 || wert <= 0) continue;
+      const alt = vorkommen.get(wert);
+      vorkommen.set(wert, { anzahl: (alt?.anzahl ?? 0) + 1, zeile: alt?.zeile ?? zeile });
+    }
+  }
+  const treffer = [];
+  for (const [brutto, { anzahl, zeile }] of vorkommen) {
+    for (const satz of [19, 7]) {
+      const soll = Math.round(brutto * satz / (100 + satz) * 100) / 100;
+      if (soll > 0 && soll !== brutto && vorkommen.has(soll)) treffer.push({ brutto, steuer: soll, satz, anzahl, zeile });
+    }
+  }
+  if (!treffer.length) return false;
+  treffer.sort((a, b) => b.anzahl - a.anzahl);
+  const [erster, zweiter] = treffer;
+  if (!erster || zweiter && zweiter.anzahl === erster.anzahl && zweiter.brutto !== erster.brutto) return false;
+  const netto = Math.round((erster.brutto - erster.steuer) * 100) / 100;
+  nimm("brutto", erster.brutto.toFixed(2), "muster", erster.zeile);
+  nimm("steuer", erster.steuer.toFixed(2), "muster", erster.zeile);
+  nimm("netto", netto.toFixed(2), "geraten", erster.zeile);
+  hinweise.push(
+    `Betrag aus der Steuerprobe: ${erster.steuer.toFixed(2).replace(".", ",")} ist ${erster.satz} % Steuer in ${erster.brutto.toFixed(2).replace(".", ",")}. Bitte mit dem Bon vergleichen.`
+  );
+  return true;
+}
+function liesKassenbon(zeilen, nimmAussen, hinweise) {
+  const genommen = /* @__PURE__ */ new Set();
+  const nimm = (feld, wert, sicherheit, beleg) => {
+    genommen.add(feld);
+    nimmAussen(feld, wert, sicherheit, beleg);
+  };
+  const gefunden = (feld) => genommen.has(feld);
   let nummerDa = false;
   for (const zeile of zeilen) {
     const treffer = zeile.match(/\bbon\s*(?:nr\.?)?\s*[:.#]?\s*(\d{2,})/i);
@@ -4268,6 +4310,16 @@ function liesKassenbon(zeilen, nimm, hinweise) {
       nimm("nummer", treffer[1], "muster", zeile);
       nummerDa = true;
       break;
+    }
+  }
+  if (!nummerDa) {
+    for (const zeile of zeilen) {
+      const treffer = zeile.match(/\bbeleg\s*-?\s*nr\.?\s*[:.,#]?\s*(\d[\d/-]{2,}\d)/i);
+      if (treffer?.[1]) {
+        nimm("nummer", treffer[1], "muster", zeile);
+        nummerDa = true;
+        break;
+      }
     }
   }
   if (!nummerDa) {
@@ -4464,6 +4516,7 @@ function liesKassenbon(zeilen, nimm, hinweise) {
         nimm("brutto", summe.toFixed(2), "muster", zeilen[stelle] ?? "");
       }
     }
+    if (!gefunden("brutto")) abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
   }
   const heilerName = (name, eigeneZeile) => {
     const woerter = name.split(/\s+/);
@@ -4481,7 +4534,9 @@ function liesKassenbon(zeilen, nimm, hinweise) {
     if (!zeile) return false;
     const rein = zeile.replace(/^[|\s]+/, "");
     const ziffern = (rein.match(/\d/g) ?? []).length;
-    return rein.length >= 3 && rein.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(rein) && !/^\d/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && !BONKOPF.test(rein);
+    return rein.length >= 3 && rein.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(rein) && !/^\d/.test(rein) && // "*000005 Diesel", "#A" - Posten und Kennzeichen, kein Name.
+    !/^[*#•+=~]/.test(rein) && !/\d{4}/.test(rein) && // Ein Preis macht eine Zeile zum Posten: "MINI ROMANA 0,99".
+    !/\d,\d{2}\b/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && !BONKOPF.test(rein);
   };
   const adresse = zeilen.slice(0, 12).find((zeile) => STRASSE.test(zeile)) ?? zeilen.find((zeile) => STRASSE.test(zeile));
   if (adresse) {
@@ -4491,13 +4546,19 @@ function liesKassenbon(zeilen, nimm, hinweise) {
       nimm("absender", heilerName(kopf, adresse), "muster", adresse);
     } else if (NUR_STRASSE.test(adresse)) {
       const stelle = zeilen.indexOf(adresse);
-      const name = [
-        zeilen[stelle - 1],
-        ...zeilen.slice(stelle + 1, stelle + 4)
-      ].find((zeile, rang) => {
-        if (!nameArtig(zeile)) return false;
-        return rang === 0 || !zeilen.slice(stelle + 1, stelle + 1 + rang).some((z) => /\d,\d{2}\b/.test(z));
-      });
+      const darueber = [1, 2, 3, 4].map((abstand) => zeilen[stelle - abstand]).filter(nameArtig);
+      const darunter = [];
+      for (const zeile of zeilen.slice(stelle + 1, stelle + 4)) {
+        if (/\d,\d{2}\b/.test(zeile)) break;
+        if (nameArtig(zeile)) darunter.push(zeile);
+      }
+      const versal = (zeile) => {
+        const buchstaben = zeile.match(/[A-Za-zÄÖÜäöüß]/g) ?? [];
+        const gross = zeile.match(/[A-ZÄÖÜ]/g) ?? [];
+        return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8;
+      };
+      const kandidaten = [...darueber, ...darunter];
+      const name = kandidaten.find(versal) ?? darueber[0] ?? darunter[0];
       if (name) {
         nimm("absender", heilerName(name, name), "muster", name);
       } else {
@@ -4670,8 +4731,10 @@ function liesBeleg(text2, heute) {
       ].join("-");
       nimm("datum", tag, "muster", vonDerKasse);
     } else {
-      const mitUhr = zeilen.find((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s+\d{1,2}:\d{2}/.test(zeile));
-      const tag = mitUhr ? datumAus(mitUhr) : void 0;
+      const MIT_UHR = /\b(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4})\s+\d{1,2}:\d{2}\b/;
+      const mitUhr = zeilen.find((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s+\d{1,2}:\d{2}/.test(zeile)) ?? zeilen.find((zeile) => MIT_UHR.test(zeile) && !/bis|g(?:ü|ue)ltig|ablauf|frist/i.test(zeile));
+      const nurDatum = mitUhr?.match(MIT_UHR)?.[1];
+      const tag = nurDatum ? datumAus(nurDatum) : mitUhr ? datumAus(mitUhr) : void 0;
       if (mitUhr && tag) nimm("datum", tag, "muster", mitUhr);
     }
   }

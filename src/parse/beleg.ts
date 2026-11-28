@@ -268,7 +268,7 @@ const STRASSE =
  * durch, und die Strasse selbst wurde zum Absender.
  */
 const NUR_STRASSE =
-  /^\s*(?:[A-Za-zÄÖÜäöüß.'-]+\s+){0,3}[A-Za-zÄÖÜäöüß.'-]*(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d+\s*[a-zA-Z]?\s*$/i;
+  /^\s*(?:[A-Za-zÄÖÜäöüß.'-]+\s+){0,3}[A-Za-zÄÖÜäöüß.'-]*(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d+\s*[a-zA-Z]?(?:\s*[-–/]\s*\d+\s*[a-zA-Z]?)?\s*$/i;
 
 /**
  * Woerter, die im Kopf eines Bons als Ueberschrift oder Angabe stehen und
@@ -289,6 +289,12 @@ const BON_STARK: RegExp[] = [
   /\bfiliale\b/i,
   /r(?:ü|ue)ckgeld/i,
   /\bec[-\s]?cash\b|\bgirocard\b|\bkartenzahlung\b/i,
+  /*
+   * Datum MIT Uhrzeit in einer Zeile: "27.11.2026 15:17". Eine Kasse druckt
+   * den Zeitpunkt, eine Rechnung nur den Tag. Dazugekommen am 28.11.2026 an
+   * einem Tankbeleg, der sonst kein einziges starkes Merkmal trug.
+   */
+  /\b\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})\s+\d{1,2}:\d{2}\b/,
 ];
 
 /** Merkmale, die auch auf einer Rechnung vorkommen. Sie zaehlen nur mit. */
@@ -357,6 +363,63 @@ const GRENZE = (wort: string) => new RegExp('\\b' + wort + '\\b', 'i');
 const DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
 
 /**
+ * Der Betrag aus der Steuerprobe - wenn Beschriftung und Wert nicht
+ * beieinanderstehen.
+ *
+ * Gemessen am 28.11.2026 an einem Tankbeleg (Rohtext von CHOOZY, ML Kit auf
+ * Android): Die Erkennung gab die Bloecke durcheinander aus, "Gesamtbetrag",
+ * "Netto", "Mwst", "Brutto" standen weit weg von ihren Zahlen. Im Text
+ * standen 67,54 (dreimal), 70,54, 10,78, 3,00 und 0,60.
+ *
+ * Der groesste Betrag waere falsch gewesen: 70,54 ist das gegebene Geld,
+ * 3,00 das Rueckgeld. Richtig ist 67,54, und das belegt der Bon selbst:
+ * 10,78 ist genau die Steuer zu 19 % darin (67,54 / 1,19 * 0,19 = 10,78).
+ *
+ * Genommen wird deshalb der Betrag, zu dem eine ANDERE Zahl des Textes die
+ * Steuer zu 19 % oder 7 % ist - auf den Cent. Passt mehr als ein Betrag,
+ * entscheidet, wie oft er dasteht; ist auch das gleich, wird nichts
+ * genommen. Netto ist dann errechnet, deshalb 'abgeleitet'.
+ */
+function steuerprobe(
+  zeilen: readonly string[],
+  nimm: (feld: Belegfeld, wert: string, sicherheit: Sicherheit, beleg: string) => void,
+  hinweise: string[],
+): boolean {
+  const vorkommen = new Map<number, { anzahl: number; zeile: string }>();
+  for (const zeile of zeilen) {
+    for (const treffer of zeile.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?![\d,])/g)) {
+      const wert = betragAus(treffer[1] ?? '');
+      if (wert === undefined || wert <= 0) continue;
+      const alt = vorkommen.get(wert);
+      vorkommen.set(wert, { anzahl: (alt?.anzahl ?? 0) + 1, zeile: alt?.zeile ?? zeile });
+    }
+  }
+
+  const treffer: Array<{ brutto: number; steuer: number; satz: number; anzahl: number; zeile: string }> = [];
+  for (const [brutto, { anzahl, zeile }] of vorkommen) {
+    for (const satz of [19, 7]) {
+      const soll = Math.round((brutto * satz) / (100 + satz) * 100) / 100;
+      if (soll > 0 && soll !== brutto && vorkommen.has(soll)) treffer.push({ brutto, steuer: soll, satz, anzahl, zeile });
+    }
+  }
+  if (!treffer.length) return false;
+
+  treffer.sort((a, b) => b.anzahl - a.anzahl);
+  const [erster, zweiter] = treffer;
+  if (!erster || (zweiter && zweiter.anzahl === erster.anzahl && zweiter.brutto !== erster.brutto)) return false;
+
+  const netto = Math.round((erster.brutto - erster.steuer) * 100) / 100;
+  nimm('brutto', erster.brutto.toFixed(2), 'muster', erster.zeile);
+  nimm('steuer', erster.steuer.toFixed(2), 'muster', erster.zeile);
+  nimm('netto', netto.toFixed(2), 'geraten', erster.zeile);
+  hinweise.push(
+    `Betrag aus der Steuerprobe: ${erster.steuer.toFixed(2).replace('.', ',')} ist ${erster.satz} % Steuer in `
+    + `${erster.brutto.toFixed(2).replace('.', ',')}. Bitte mit dem Bon vergleichen.`,
+  );
+  return true;
+}
+
+/**
  * Den Bon lesen. Gibt zurueck, ob Netto und Steuer ZURUECKGERECHNET wurden.
  *
  * Das ist keine Nebensache: 'liesBeleg' hebt den Betrag auf 'geprueft', wenn
@@ -366,9 +429,16 @@ const DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
  */
 function liesKassenbon(
   zeilen: readonly string[],
-  nimm: (feld: Belegfeld, wert: string, sicherheit: Sicherheit, beleg: string) => void,
+  nimmAussen: (feld: Belegfeld, wert: string, sicherheit: Sicherheit, beleg: string) => void,
   hinweise: string[],
 ): boolean {
+  const genommen = new Set<Belegfeld>();
+  const nimm = (feld: Belegfeld, wert: string, sicherheit: Sicherheit, beleg: string) => {
+    genommen.add(feld);
+    nimmAussen(feld, wert, sicherheit, beleg);
+  };
+  const gefunden = (feld: Belegfeld) => genommen.has(feld);
+
   /* 1. Die Bonnummer - auf drei Wegen, in dieser Reihenfolge. */
 
   let nummerDa = false;
@@ -380,6 +450,22 @@ function liesKassenbon(
       nimm('nummer', treffer[1], 'muster', zeile);
       nummerDa = true;
       break;
+    }
+  }
+
+  /*
+   * "Beleg-Nr, 9621/015/00002" - so druckt eine Tankstelle (28.11.2026).
+   * Das Komma statt des Punkts ist ein Lesefehler der Erkennung, die
+   * Schraegstriche gehoeren zur Nummer.
+   */
+  if (!nummerDa) {
+    for (const zeile of zeilen) {
+      const treffer = zeile.match(/\bbeleg\s*-?\s*nr\.?\s*[:.,#]?\s*(\d[\d/-]{2,}\d)/i);
+      if (treffer?.[1]) {
+        nimm('nummer', treffer[1], 'muster', zeile);
+        nummerDa = true;
+        break;
+      }
     }
   }
 
@@ -785,6 +871,8 @@ function liesKassenbon(
         nimm('brutto', summe.toFixed(2), 'muster', zeilen[stelle] ?? '');
       }
     }
+
+    if (!gefunden('brutto')) abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
   }
 
   /*
@@ -838,6 +926,11 @@ function liesKassenbon(
       rein.length <= 60 &&
       /[A-Za-zÄÖÜäöüß]{3}/.test(rein) &&
       !/^\d/.test(rein) &&
+      // "*000005 Diesel", "#A" - Posten und Kennzeichen, kein Name.
+      !/^[*#•+=~]/.test(rein) &&
+      !/\d{4}/.test(rein) &&
+      // Ein Preis macht eine Zeile zum Posten: "MINI ROMANA 0,99".
+      !/\d,\d{2}\b/.test(rein) &&
       !rein.includes(':') &&
       ziffern <= rein.length / 4 &&
       !STRASSE.test(rein) &&
@@ -882,17 +975,31 @@ function liesKassenbon(
        * ist, und ein Mensch bestaetigt sie ohnehin.
        */
       const stelle = zeilen.indexOf(adresse);
-      const name = [
-        zeilen[stelle - 1],
-        ...zeilen.slice(stelle + 1, stelle + 4),
-      ].find((zeile, rang) => {
-        if (!nameArtig(zeile)) return false;
-        /*
-         * Unter der Strasse nur, bis die Artikel beginnen: Eine Zeile mit
-         * Preis ist kein Briefkopf mehr. Gilt nicht fuer die Zeile darueber.
-         */
-        return rang === 0 || !zeilen.slice(stelle + 1, stelle + 1 + rang).some((z) => /\d,\d{2}\b/.test(z));
-      });
+
+      /*
+       * Ein Fenster um die Strasse: bis zu vier Zeilen darueber, bis zu drei
+       * darunter - darunter nur, bis die erste Preiszeile kommt.
+       *
+       * Gemessen an zwei Bons (28.11.2026): Bei MAEC GEIZ steht der Name drei
+       * Zeilen UNTER der Strasse, darueber nur die Handelsgesellschaft. Beim
+       * Shell-Tankbeleg steht er vier Zeilen DARUEBER, darunter der Betreiber
+       * "DP-Tank GmbH". Beide Male ist der Ladenname der, der in
+       * Grossbuchstaben gedruckt ist. Eine solche Zeile hat deshalb Vorrang,
+       * dann die naechste darueber, dann die naechste darunter.
+       */
+      const darueber = [1, 2, 3, 4].map((abstand) => zeilen[stelle - abstand]).filter(nameArtig);
+      const darunter: string[] = [];
+      for (const zeile of zeilen.slice(stelle + 1, stelle + 4)) {
+        if (/\d,\d{2}\b/.test(zeile)) break;
+        if (nameArtig(zeile)) darunter.push(zeile);
+      }
+      const versal = (zeile: string) => {
+        const buchstaben = zeile.match(/[A-Za-zÄÖÜäöüß]/g) ?? [];
+        const gross = zeile.match(/[A-ZÄÖÜ]/g) ?? [];
+        return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8;
+      };
+      const kandidaten = [...darueber, ...darunter];
+      const name = kandidaten.find(versal) ?? darueber[0] ?? darunter[0];
 
       if (name) {
         nimm('absender', heilerName(name, name), 'muster', name);
@@ -1211,8 +1318,16 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
        * dabeihat - "25.11.2026 13:30:55". Die Uhrzeit ist die Bedingung:
        * Ohne sie wuerde auch "Gueltig bis 31.12.2027" durchgehen.
        */
-      const mitUhr = zeilen.find((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s+\d{1,2}:\d{2}/.test(zeile));
-      const tag = mitUhr ? datumAus(mitUhr) : undefined;
+      const MIT_UHR = /\b(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4})\s+\d{1,2}:\d{2}\b/;
+      const mitUhr =
+        zeilen.find((zeile) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s+\d{1,2}:\d{2}/.test(zeile))
+        /*
+         * Auch mitten in der Zeile - "Beleg-Nr, 9621/015/00002 27.11.2026
+         * 15:17" (Tankbeleg, 28.11.2026). Nicht bei Fristen.
+         */
+        ?? zeilen.find((zeile) => MIT_UHR.test(zeile) && !/bis|g(?:ü|ue)ltig|ablauf|frist/i.test(zeile));
+      const nurDatum = mitUhr?.match(MIT_UHR)?.[1];
+      const tag = nurDatum ? datumAus(nurDatum) : mitUhr ? datumAus(mitUhr) : undefined;
 
       if (mitUhr && tag) nimm('datum', tag, 'muster', mitUhr);
     }

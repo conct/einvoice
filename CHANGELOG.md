@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.6.1
+npm install git+https://github.com/conct/einvoice.git#v5.6.2
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,32 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.6.2 – 28.11.2026 · Rohtext aus CHOOZY
+
+Gemessen an einem Shell-Tankbeleg: Die Erkennung (ML Kit) gab die Blöcke
+durcheinander aus, Beschriftungen und Beträge standen weit auseinander.
+
+- Eine Zeile mit Datum **und** Uhrzeit („27.11.2026 15:17“) ist jetzt ein
+  starkes Merkmal für einen Kassenbon. Der Tankbeleg hatte vorher keines und
+  wurde gar nicht als Bon gelesen.
+- Neue **Steuerprobe** für den Betrag, wenn weder Steuertabelle noch Summenzeile
+  greifen: Genommen wird der Betrag, zu dem eine andere Zahl des Textes genau
+  die Steuer zu 19 % oder 7 % ist (67,54 mit 10,78). Das gegebene Geld (70,54)
+  fällt damit heraus. Passen zwei Beträge gleich gut, wird nichts genommen.
+  Brutto und Steuer gelten als `muster`, Netto als `geraten`, und ein Hinweis
+  nennt die Rechnung.
+- Belegnummer auch aus „Beleg-Nr, 9621/015/00002“ (Komma statt Punkt,
+  Schrägstriche in der Nummer).
+- Datum mit Uhrzeit auch mitten in der Zeile, nicht bei Fristen („gültig bis“).
+- Absender: Gesucht wird in einem Fenster von vier Zeilen über und drei unter
+  der Straße. Eine Zeile in Großbuchstaben („SHELL STATION“, „MÄC GEIZ“) hat
+  Vorrang, dann die nächste darüber, dann die nächste darunter. Zeilen mit
+  Preis, mit vier Ziffern am Stück oder mit `*`/`#` am Anfang zählen nicht als
+  Name. Hausnummern mit Bereich („28-30“) gelten als reine Straßenzeile.
+
+**Bricht:** Mehr Texte gelten als Kassenbon, und bei manchen Bons ändert sich
+der vorgeschlagene Absender.
 
 ## v5.6.1 – 28.11.2026 · Meldung aus CHOOZY
 
