@@ -163,9 +163,9 @@ interface Schrift {
 /** Schnittnamen, die auf eine fette Schrift deuten. */
 const FETTE_SCHNITTE = /bold|semibold|black|heavy|extrabold|demibold|medium/i;
 
-function lieferSchriften(doc: PDFDocument, seite: number): Map<string, Schrift> {
+function lieferSchriften(doc: PDFDocument, seite: number, eigene?: PDFDict): Map<string, Schrift> {
   const schriften = new Map<string, Schrift>();
-  const ressourcen = doc.getPage(seite).node.Resources();
+  const ressourcen = eigene ?? doc.getPage(seite).node.Resources();
   const fonts = ressourcen?.lookupMaybe(PDFName.of('Font'), PDFDict);
   if (!fonts) return schriften;
 
@@ -459,7 +459,9 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
   const seiten: Textseite[] = [];
 
   for (let nummer = 0; nummer < doc.getPageCount(); nummer += 1) {
-    const schriften = lieferSchriften(doc, nummer);
+    let schriften = lieferSchriften(doc, nummer);
+    let ressourcen: PDFDict | undefined = doc.getPage(nummer).node.Resources();
+    let tiefe = 0;
     const stuecke: Textstueck[] = [];
 
     let schrift: Schrift | undefined;
@@ -495,7 +497,7 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
     let zeichenabstand = 0;
     let wortabstand = 0;
     let streckung = 1;
-    const breitenTabelle = liefereBreiten(doc, nummer);
+    let breitenTabelle = liefereBreiten(doc, nummer);
     let breiten: Breiten | undefined;
 
     /*
@@ -535,8 +537,36 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
       }
     };
 
-    leseInhalt(seiteninhalt(doc, nummer), (operator, operanden) => {
+    const aufOperator = (operator: string, operanden: Wert[]): void => {
       switch (operator) {
+        /*
+         * FORMULARE: Manche Erzeuger setzen den ganzen Seiteninhalt in ein
+         * Form-XObject und zeichnen auf der Seite nur "/Xf1 Do" - so iText
+         * 2.1.3 bei digitalen Kassenbons von Diska (CHOOZY, 28.11.2026).
+         * Ohne diesen Schritt kam aus drei Seiten Text keine einzige Zeile.
+         *
+         * Gelesen wird der Inhalt des Formulars mit SEINEN Schriften. Die
+         * Formularmatrix und "cm" werden nicht verrechnet, wie schon auf der
+         * Seite selbst; fuer die Reihenfolge der Zeilen genuegt das.
+         */
+        case 'Do': {
+          const name = String(operanden[operanden.length - 1] ?? '').replace(/^\//, '');
+          const xobjekte = ressourcen?.lookupMaybe(PDFName.of('XObject'), PDFDict);
+          const strom = xobjekte?.lookup(PDFName.of(name));
+          if (!(strom instanceof PDFRawStream) || tiefe >= 8) break;
+          if (strom.dict.lookupMaybe(PDFName.of('Subtype'), PDFName)?.asString() !== '/Form') break;
+
+          const eigene = strom.dict.lookupMaybe(PDFName.of('Resources'), PDFDict) ?? ressourcen;
+          const vorher = { schriften, breitenTabelle, ressourcen, schrift, breiten };
+          schriften = lieferSchriften(doc, nummer, eigene);
+          breitenTabelle = liefereBreiten(doc, nummer, eigene);
+          ressourcen = eigene;
+          tiefe += 1;
+          leseInhalt(latin1(decodePDFRawStream(strom).decode()), aufOperator);
+          tiefe -= 1;
+          ({ schriften, breitenTabelle, ressourcen, schrift, breiten } = vorher);
+          break;
+        }
         case 'BT':
           tx = zx = 0;
           ty = zy = 0;
@@ -617,7 +647,9 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
         default:
           break;
       }
-    });
+    };
+
+    leseInhalt(seiteninhalt(doc, nummer), aufOperator);
 
     seiten.push({ zeilen: zuZeilen(stuecke) });
   }

@@ -146,15 +146,31 @@ export async function alleSeitenbilder(bytes: Uint8Array): Promise<Seitenauszug[
 function bilderDerSeite(doc: PDFDocument, seite: number): { bilder: Seitenbild[]; ausgelassen: AusgelassenesBild[] } {
   const blatt = doc.getPage(seite);
   const { width: seitenbreite, height: seitenhoehe } = blatt.getSize();
-  const xobjekte = blatt.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict);
   const ausgelassen: AusgelassenesBild[] = [];
-  if (!xobjekte) return { bilder: [], ausgelassen };
-
   const bilder: Seitenbild[] = [];
 
-  for (const [name] of xobjekte.asMap()) {
-    const strom = xobjekte.lookup(name);
-    if (!(strom instanceof PDFRawStream)) continue;
+  /*
+   * Auch in Formularen: iText 2.1.3 legt den ganzen Seiteninhalt in ein
+   * Form-XObject, die Bilder stehen dann in DESSEN Ressourcen (Diska-Bon,
+   * CHOOZY, 28.11.2026). Gesammelt wird bis in vierte Tiefe.
+   */
+  const gefunden: Array<[PDFName, PDFRawStream]> = [];
+  const sammle = (ressourcen: PDFDict | undefined, tiefe: number) => {
+    const xobjekte = ressourcen?.lookupMaybe(PDFName.of('XObject'), PDFDict);
+    if (!xobjekte || tiefe > 4) return;
+    for (const [name] of xobjekte.asMap()) {
+      const strom = xobjekte.lookup(name);
+      if (!(strom instanceof PDFRawStream)) continue;
+      if (strom.dict.lookupMaybe(PDFName.of('Subtype'), PDFName)?.asString() === '/Form') {
+        sammle(strom.dict.lookupMaybe(PDFName.of('Resources'), PDFDict), tiefe + 1);
+      } else {
+        gefunden.push([name, strom]);
+      }
+    }
+  };
+  sammle(blatt.node.Resources(), 0);
+
+  for (const [name, strom] of gefunden) {
 
     const dict = strom.dict;
     if (dict.lookupMaybe(PDFName.of('Subtype'), PDFName)?.asString() !== '/Image') continue;

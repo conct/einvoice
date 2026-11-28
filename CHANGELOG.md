@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.7
+npm install git+https://github.com/conct/einvoice.git#v5.8.0
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,22 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.0 – 28.11.2026 · Text und Bilder in Form-XObjects
+
+Gemessen an einem digitalen Kassenbon von Diska als PDF (iText 2.1.3,
+geschwärzt von CHOOZY): Der ganze Seiteninhalt steht in Form-XObjects, die
+Seite zeichnet nur „/Xf1 Do“. `liesPdfText` lieferte daraus: leer.
+
+- `liesPdfText` folgt `Do` in Form-XObjects und liest deren Inhalt mit den
+  eigenen Schriften des Formulars, verschachtelt bis zur achten Tiefe. Der
+  Diska-Bon ergibt jetzt einen vollständigen Beleg ohne einen einzigen
+  Lesefehler (81,66 EUR, Bon 2507, Steuernummer).
+- `alleSeitenbilder` und `liesSeitenbilder` finden Bilder auch in den
+  Ressourcen von Form-XObjects.
+- `liefereBreiten` nimmt optional ein eigenes Ressourcen-Wörterbuch.
+- Formularmatrix und `cm` werden weiterhin nicht verrechnet; für die
+  Reihenfolge der Zeilen genügt das.
 
 ## v5.7.7 – 28.11.2026 · Gegenprobe gegen Teilsummen, Steuer neben dem Satz
 

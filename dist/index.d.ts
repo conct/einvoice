@@ -2,7 +2,7 @@ import { V as Vat, a as Invoice, L as Line, b as InvoiceInput } from './invoice-
 export { A as Address, c as AddressSchema, d as AllowanceCharge, e as AllowanceChargeSchema, f as Attachment, g as AttachmentSchema, C as ContactSchema, E as ElectronicAddressSchema, I as InvoiceProfile, h as InvoiceProfileSchema, i as InvoiceSchema, j as LineSchema, P as Party, k as PartySchema, l as Payment, m as PaymentSchema, n as VatSchema, p as parseInvoice } from './invoice-Diu1WYJB.js';
 import { I as IsoDate } from './receive-DCUL5hix.js';
 export { B as Belegbefund, a as Belegdaten, b as Belegfeld, c as Belegfund, D as DeclaredTotals, E as ExtractedAttachment, d as InvoiceSyntax, P as ParsedInvoice, R as ReceivedInvoice, S as Severity, e as Sicherheit, f as Skontostufe, g as SkontostufeSchema, h as SourceKind, V as ValidationIssue, i as ValidationResult, j as addDays, k as betragAmZeilenende, l as betragAus, m as datumAus, n as detectKind, o as extractAttachments, p as extractInvoiceXml, q as formatDate, r as isIsoDate, s as isPlausibleIban, t as isPlausibleLeitwegId, u as isPlausibleVatId, v as istKassenbon, w as liesBeleg, x as liesZahlungsbedingungen, y as parseInvoiceXml, z as readEInvoice, A as skontobetrag, C as skontofrist, F as skontosatz, G as skontozeile, H as toCiiDate, J as validateInvoice, K as vollstaendig, L as zahlungsbedingungen } from './receive-DCUL5hix.js';
-import { RGB, PDFFont, rgb, PDFDocument, PDFPage } from 'pdf-lib';
+import { RGB, PDFFont, rgb, PDFDocument, PDFDict, PDFPage } from 'pdf-lib';
 import 'zod';
 
 /**
@@ -1267,7 +1267,7 @@ interface Breiten {
  * Mittelwert: Ein Stueck bleibt dann stehen, wo es stand, statt sich um einen
  * erfundenen Betrag zu verschieben.
  */
-declare function liefereBreiten(doc: PDFDocument, seite: number): Map<string, Breiten>;
+declare function liefereBreiten(doc: PDFDocument, seite: number, eigene?: PDFDict): Map<string, Breiten>;
 /**
  * Wie weit ein gesetzter Lauf die Schreibmarke weiterschiebt.
  *

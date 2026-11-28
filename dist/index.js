@@ -3168,9 +3168,9 @@ function zahl2(dict, name) {
   const wert = dict?.lookupMaybe(PDFName3.of(name), PDFNumber3);
   return wert ? wert.asNumber() : void 0;
 }
-function liefereBreiten(doc, seite) {
+function liefereBreiten(doc, seite, eigene) {
   const alle = /* @__PURE__ */ new Map();
-  const ressourcen = doc.getPage(seite).node.Resources();
+  const ressourcen = eigene ?? doc.getPage(seite).node.Resources();
   const fonts = ressourcen?.lookupMaybe(PDFName3.of("Font"), PDFDict2);
   if (!fonts) return alle;
   for (const [name] of fonts.asMap()) {
@@ -3264,9 +3264,9 @@ function leseToUnicode(text2) {
   return karte;
 }
 var FETTE_SCHNITTE = /bold|semibold|black|heavy|extrabold|demibold|medium/i;
-function lieferSchriften(doc, seite) {
+function lieferSchriften(doc, seite, eigene) {
   const schriften = /* @__PURE__ */ new Map();
-  const ressourcen = doc.getPage(seite).node.Resources();
+  const ressourcen = eigene ?? doc.getPage(seite).node.Resources();
   const fonts = ressourcen?.lookupMaybe(PDFName4.of("Font"), PDFDict3);
   if (!fonts) return schriften;
   for (const [name, verweis] of fonts.asMap()) {
@@ -3489,7 +3489,9 @@ async function liesPdfText(bytes) {
   const doc = await PDFDocument3.load(bytes, { throwOnInvalidObject: false });
   const seiten = [];
   for (let nummer = 0; nummer < doc.getPageCount(); nummer += 1) {
-    const schriften = lieferSchriften(doc, nummer);
+    let schriften = lieferSchriften(doc, nummer);
+    let ressourcen = doc.getPage(nummer).node.Resources();
+    let tiefe = 0;
     const stuecke = [];
     let schrift;
     let ma = 1;
@@ -3505,7 +3507,7 @@ async function liesPdfText(bytes) {
     let zeichenabstand = 0;
     let wortabstand = 0;
     let streckung = 1;
-    const breitenTabelle = liefereBreiten(doc, nummer);
+    let breitenTabelle = liefereBreiten(doc, nummer);
     let breiten;
     const messe = (teile) => laufbreite(teile, breiten, schriftgroesse, zeichenabstand, wortabstand, streckung) * ma;
     const schiebe = (schub) => {
@@ -3532,8 +3534,35 @@ async function liesPdfText(bytes) {
         });
       }
     };
-    leseInhalt(seiteninhalt(doc, nummer), (operator, operanden) => {
+    const aufOperator = (operator, operanden) => {
       switch (operator) {
+        /*
+         * FORMULARE: Manche Erzeuger setzen den ganzen Seiteninhalt in ein
+         * Form-XObject und zeichnen auf der Seite nur "/Xf1 Do" - so iText
+         * 2.1.3 bei digitalen Kassenbons von Diska (CHOOZY, 28.11.2026).
+         * Ohne diesen Schritt kam aus drei Seiten Text keine einzige Zeile.
+         *
+         * Gelesen wird der Inhalt des Formulars mit SEINEN Schriften. Die
+         * Formularmatrix und "cm" werden nicht verrechnet, wie schon auf der
+         * Seite selbst; fuer die Reihenfolge der Zeilen genuegt das.
+         */
+        case "Do": {
+          const name = String(operanden[operanden.length - 1] ?? "").replace(/^\//, "");
+          const xobjekte = ressourcen?.lookupMaybe(PDFName4.of("XObject"), PDFDict3);
+          const strom = xobjekte?.lookup(PDFName4.of(name));
+          if (!(strom instanceof PDFRawStream) || tiefe >= 8) break;
+          if (strom.dict.lookupMaybe(PDFName4.of("Subtype"), PDFName4)?.asString() !== "/Form") break;
+          const eigene = strom.dict.lookupMaybe(PDFName4.of("Resources"), PDFDict3) ?? ressourcen;
+          const vorher = { schriften, breitenTabelle, ressourcen, schrift, breiten };
+          schriften = lieferSchriften(doc, nummer, eigene);
+          breitenTabelle = liefereBreiten(doc, nummer, eigene);
+          ressourcen = eigene;
+          tiefe += 1;
+          leseInhalt(latin1(decodePDFRawStream(strom).decode()), aufOperator);
+          tiefe -= 1;
+          ({ schriften, breitenTabelle, ressourcen, schrift, breiten } = vorher);
+          break;
+        }
         case "BT":
           tx = zx = 0;
           ty = zy = 0;
@@ -3608,7 +3637,8 @@ async function liesPdfText(bytes) {
         default:
           break;
       }
-    });
+    };
+    leseInhalt(seiteninhalt(doc, nummer), aufOperator);
     seiten.push({ zeilen: zuZeilen(stuecke) });
   }
   const text2 = seiten.flatMap((seite) => seite.zeilen.map((zeile) => zeile.text)).join("\n");
@@ -4127,13 +4157,24 @@ async function alleSeitenbilder(bytes) {
 function bilderDerSeite(doc, seite) {
   const blatt = doc.getPage(seite);
   const { width: seitenbreite, height: seitenhoehe } = blatt.getSize();
-  const xobjekte = blatt.node.Resources()?.lookupMaybe(PDFName5.of("XObject"), PDFDict4);
   const ausgelassen = [];
-  if (!xobjekte) return { bilder: [], ausgelassen };
   const bilder = [];
-  for (const [name] of xobjekte.asMap()) {
-    const strom = xobjekte.lookup(name);
-    if (!(strom instanceof PDFRawStream2)) continue;
+  const gefunden = [];
+  const sammle = (ressourcen, tiefe) => {
+    const xobjekte = ressourcen?.lookupMaybe(PDFName5.of("XObject"), PDFDict4);
+    if (!xobjekte || tiefe > 4) return;
+    for (const [name] of xobjekte.asMap()) {
+      const strom = xobjekte.lookup(name);
+      if (!(strom instanceof PDFRawStream2)) continue;
+      if (strom.dict.lookupMaybe(PDFName5.of("Subtype"), PDFName5)?.asString() === "/Form") {
+        sammle(strom.dict.lookupMaybe(PDFName5.of("Resources"), PDFDict4), tiefe + 1);
+      } else {
+        gefunden.push([name, strom]);
+      }
+    }
+  };
+  sammle(blatt.node.Resources(), 0);
+  for (const [name, strom] of gefunden) {
     const dict = strom.dict;
     if (dict.lookupMaybe(PDFName5.of("Subtype"), PDFName5)?.asString() !== "/Image") continue;
     const breite = zahl3(dict, "Width") ?? 0;

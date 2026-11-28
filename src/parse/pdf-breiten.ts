@@ -94,9 +94,9 @@ function zahl(dict: PDFDict | undefined, name: string): number | undefined {
  * Mittelwert: Ein Stueck bleibt dann stehen, wo es stand, statt sich um einen
  * erfundenen Betrag zu verschieben.
  */
-export function liefereBreiten(doc: PDFDocument, seite: number): Map<string, Breiten> {
+export function liefereBreiten(doc: PDFDocument, seite: number, eigene?: PDFDict): Map<string, Breiten> {
   const alle = new Map<string, Breiten>();
-  const ressourcen = doc.getPage(seite).node.Resources();
+  const ressourcen = eigene ?? doc.getPage(seite).node.Resources();
   const fonts = ressourcen?.lookupMaybe(PDFName.of('Font'), PDFDict);
   if (!fonts) return alle;
 
