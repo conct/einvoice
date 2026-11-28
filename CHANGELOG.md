@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.1
+npm install git+https://github.com/conct/einvoice.git#v5.8.2
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,18 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.2 – 28.11.2026 · Gegenprobe gezielter
+
+Am echten Diska-Bon mit Leergut und Barzahlung (CHOOZY) verwarf die
+Gegenprobe aus 5.7.7 das richtige Ergebnis 19,58: „Bar € 20,00“ und
+„31,98“ (Tabellenwert, auch im Payback-Satz) standen mehrfach da.
+
+- Bestätigt eine Summenzeile das Tabellenergebnis, entfällt die Gegenprobe.
+- Werte, die die Tabelle selbst verwendet, zählen nicht.
+- Zahlen in Zahlungszeilen („Bar“, „gegeben“, „Rückgeld“, „Kartenzahlung“,
+  Kartenmarken) zählen nicht.
+- Der gefährliche Netto-Bon aus 5.7.7 bleibt weiterhin leer.
 
 ## v5.8.1 – 28.11.2026 · Negative Zeilen in der Steuertabelle
 

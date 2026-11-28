@@ -1017,14 +1017,33 @@ function liesKassenbon(
      * 4,34), waehrend 39,12 viermal dastand (CHOOZY, 28.11.2026). Bei allen
      * gelungenen Belegen IST die mehrfach gedruckte Summe das Ergebnis.
      */
+    /*
+     * Seit 5.8.2 gezielter (Diska mit Leergut und Barzahlung, CHOOZY,
+     * 28.11.2026 - die Probe verwarf dort das richtige 19,58):
+     *   - Bestaetigt eine Summenzeile ("SUMME EUR 19,58") das Ergebnis, ist
+     *     nichts zu pruefen.
+     *   - Werte aus der Tabelle selbst zaehlen nicht (31,98 stand auch im
+     *     Payback-Satz).
+     *   - Zahlen in Zahlungszeilen zaehlen nicht: "Bar EUR 20,00" ist das
+     *     gegebene Geld, nie der Rechnungsbetrag.
+     */
+    const ausSumme = zeilen
+      .filter((zeile) => /sum(?:m)?e|gesamt|total/i.test(zeile))
+      .map((zeile) => betragAmZeilenende(zeile))
+      .some((wert) => wert !== undefined && Math.abs(wert - betrag) <= 0.02);
+    const ausTabelle = new Set(saetze.flatMap((zeile) => [zeile.brutto, zeile.netto, zeile.steuer].map((wert) => Math.abs(wert))));
+    const ZAHLUNG = /\b(?:bar|gegeben|r(?:ü|ue)ckgeld|kartenzahlung|mastercard|visa|maestro|girocard|ec[- ]?cash|wechselgeld)\b/i;
     const vorkommen = new Map<number, number>();
     for (const zeile of zeilen) {
+      if (ZAHLUNG.test(zeile)) continue;
       for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
         const zahl = betragAus(treffer[1] ?? '');
-        if (zahl !== undefined) vorkommen.set(zahl, (vorkommen.get(zahl) ?? 0) + 1);
+        if (zahl !== undefined && !ausTabelle.has(zahl)) vorkommen.set(zahl, (vorkommen.get(zahl) ?? 0) + 1);
       }
     }
-    const groesser = [...vorkommen].filter(([zahl, anzahl]) => anzahl >= 2 && zahl > betrag + 0.02).map(([zahl]) => zahl);
+    const groesser = ausSumme
+      ? []
+      : [...vorkommen].filter(([zahl, anzahl]) => anzahl >= 2 && zahl > betrag + 0.02).map(([zahl]) => zahl);
     if (groesser.length) {
       hinweise.push(
         `Die Steuertabelle ergibt ${betrag.toFixed(2).replace('.', ',')}, aber ${groesser

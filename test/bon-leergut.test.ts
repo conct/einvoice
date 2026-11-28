@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { liesBeleg } from '../src/parse/beleg';
 
 /*
@@ -37,5 +38,22 @@ Kasse 2
 Rueckgeld 0,00
 B 19% -10,42 -1,98 -12,40`, '2026-11-28').vorschlag;
     expect(v.brutto === undefined || v.brutto > 0).toBe(true);
+  });
+});
+
+/*
+ * Derselbe Bon, wie liesPdfText ihn aus dem echten PDF liefert (65 Zeilen,
+ * CHOOZY, 28.11.2026; Name und Kundennummer geschwaerzt). Hier stehen
+ * zusaetzlich "Bar EUR 20,00" und "Fuer Ihren Einkauf von 31,98 Euro" - die
+ * Gegenprobe aus 5.7.7 hielt beide fuer eine groessere Summe und verwarf
+ * das richtige Ergebnis.
+ */
+describe('Der echte Leergut-Bon aus dem PDF', () => {
+  const echt = (JSON.parse(readFileSync(new URL('./diska-leergut-pdf.json', import.meta.url), 'utf8')) as string[]).join('
+');
+
+  it('laesst sich von Bargeld und Tabellenwerten nicht beirren', () => {
+    const v = liesBeleg(echt, '2026-11-28').vorschlag;
+    expect(v).toMatchObject({ brutto: 19.58, netto: 19.47, steuer: 0.11, nummer: '9416', datum: '2026-11-10' });
   });
 });
