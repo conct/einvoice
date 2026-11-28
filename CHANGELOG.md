@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.2
+npm install git+https://github.com/conct/einvoice.git#v5.8.3
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,18 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.3 – 28.11.2026 · IBAN nur aus IBAN-Ländern, verirrte Ziffer vor dem Satz
+
+- **v5.8.2 war fehlerhaft gebaut:** Eine Testdatei ließ sich nicht übersetzen,
+  das Release-Skript brach vor dem Bau ab, und der Tag v5.8.2 enthält in
+  `dist/` noch den Stand von 5.8.1. Bitte v5.8.3 verwenden.
+- Die gezieltere Gegenprobe aus 5.8.2 ist damit tatsächlich enthalten.
+- Der Belegleser nimmt eine IBAN nur noch, wenn ihr Land IBANs vergibt und
+  die Länge stimmt (SWIFT-Register). Die verlesene Kartenkennung
+  „AU00000004 1010“ ergab vorher eine IBAN aus Australien.
+  `isPlausibleIban` selbst bleibt unverändert.
+- Eine verirrte Ziffer vor dem Steuersatz („8 7% 0,78“) wird übergangen.
 
 ## v5.8.2 – 28.11.2026 · Gegenprobe gezielter
 

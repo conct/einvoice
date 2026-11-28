@@ -49,8 +49,7 @@ B 19% -10,42 -1,98 -12,40`, '2026-11-28').vorschlag;
  * das richtige Ergebnis.
  */
 describe('Der echte Leergut-Bon aus dem PDF', () => {
-  const echt = (JSON.parse(readFileSync(new URL('./diska-leergut-pdf.json', import.meta.url), 'utf8')) as string[]).join('
-');
+  const echt = (JSON.parse(readFileSync(new URL('./diska-leergut-pdf.json', import.meta.url), 'utf8')) as string[]).join('\n');
 
   it('laesst sich von Bargeld und Tabellenwerten nicht beirren', () => {
     const v = liesBeleg(echt, '2026-11-28').vorschlag;

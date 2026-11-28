@@ -48,3 +48,22 @@ SUMME 39,12
     expect(befund.vorschlag).toMatchObject({ brutto: 39.12, netto: 34, steuer: 5.12 });
   });
 });
+
+/*
+ * Derselbe Netto-Bon, zum dritten Mal fotografiert (CHOOZY, 28.11.2026):
+ * "8 7% 0,78" - eine verirrte Ziffer vor dem Satz. Und die Kartenkennung
+ * "ENV-AID AU00000004 1010" ergab eine IBAN aus Australien, das gar keine
+ * IBANs vergibt.
+ */
+describe('Der dritte Netto-Bon', () => {
+  const dritter = (JSON.parse(readFileSync(new URL('./netto-verirrte-ziffer.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(dritter, '2026-11-28').vorschlag;
+
+  it('liest die 7-%-Zeile trotz verirrter Ziffer und kommt auf 39,12', () => {
+    expect(v).toMatchObject({ brutto: 39.12, netto: 34, steuer: 5.12, datum: '2026-11-04' });
+  });
+
+  it('macht aus der Kartenkennung keine IBAN', () => {
+    expect(v.iban).toBeUndefined();
+  });
+});

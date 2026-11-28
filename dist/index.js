@@ -4878,8 +4878,100 @@ function deutscheUstIdStimmt(id) {
 }
 var BON_STEUERSATZ = (
   // "MwSt 7%", "MuSt 19%" (Lesefehler) - Wreesmann, 28.11.2026.
-  /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?(?:m[wu]st\.?|ust\.?)?\s*([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/i
+  // "8 7% 0,78": eine verirrte Ziffer davor, oft ein verlesenes "B" (Netto, 28.11.2026).
+  /^\s*(?:\(\s*\d{1,2}\s*\)\s*)?(?:\d\s+(?=\d{1,2}(?:[.,]\d{1,2})?\s*%))?(?:m[wu]st\.?|ust\.?)?\s*([A-Z])?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%(.*)$/i
 );
+var IBAN_LAENGE = {
+  AD: 24,
+  AE: 23,
+  AL: 28,
+  AT: 20,
+  AZ: 28,
+  BA: 20,
+  BE: 16,
+  BG: 22,
+  BH: 22,
+  BI: 27,
+  BR: 29,
+  BY: 28,
+  CH: 21,
+  CR: 22,
+  CY: 28,
+  CZ: 24,
+  DE: 22,
+  DJ: 27,
+  DK: 18,
+  DO: 28,
+  EE: 20,
+  EG: 29,
+  ES: 24,
+  FI: 18,
+  FK: 18,
+  FO: 18,
+  FR: 27,
+  GB: 22,
+  GE: 22,
+  GI: 23,
+  GL: 18,
+  GR: 27,
+  GT: 28,
+  HN: 28,
+  HR: 21,
+  HU: 28,
+  IE: 22,
+  IL: 23,
+  IQ: 23,
+  IS: 26,
+  IT: 27,
+  JO: 30,
+  KW: 30,
+  KZ: 20,
+  LB: 28,
+  LC: 32,
+  LI: 21,
+  LT: 20,
+  LU: 20,
+  LV: 21,
+  LY: 25,
+  MC: 27,
+  MD: 24,
+  ME: 22,
+  MK: 19,
+  MN: 20,
+  MR: 27,
+  MT: 31,
+  MU: 30,
+  NI: 28,
+  NL: 18,
+  NO: 15,
+  OM: 23,
+  PK: 24,
+  PL: 28,
+  PS: 29,
+  PT: 25,
+  QA: 29,
+  RO: 24,
+  RS: 22,
+  RU: 33,
+  SA: 24,
+  SC: 31,
+  SD: 18,
+  SE: 24,
+  SI: 19,
+  SK: 24,
+  SM: 27,
+  SO: 23,
+  ST: 25,
+  SV: 28,
+  TL: 23,
+  TN: 24,
+  TR: 26,
+  UA: 29,
+  VA: 22,
+  VG: 24,
+  XK: 20,
+  YE: 30
+};
 var GRENZE = (wort) => new RegExp("\\b" + wort + "\\b", "i");
 var DEUTSCHE_SAETZE = [0, 5, 5.5, 7, 9, 9.5, 10.7, 16, 19];
 function steuerprobe(zeilen, nimm, hinweise, groessterBetrag = false) {
@@ -5190,14 +5282,18 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const nahe = (wert) => wert !== void 0 && Math.abs(wert - brutto) <= 0.02;
     const zeuge = zeilen.filter((zeile) => /^[\d.,]+\s*(?:€|EUR)?$/i.test(zeile)).map((zeile) => betragAus(zeile)).find(nahe) ?? zeilen.filter((zeile) => /sum(?:m)?e|gesamt|total/i.test(zeile)).map((zeile) => betragAmZeilenende(zeile)).find(nahe);
     const betrag = zeuge ?? brutto;
+    const ausSumme = zeilen.filter((zeile) => /sum(?:m)?e|gesamt|total/i.test(zeile)).map((zeile) => betragAmZeilenende(zeile)).some((wert) => wert !== void 0 && Math.abs(wert - betrag) <= 0.02);
+    const ausTabelle = new Set(saetze.flatMap((zeile) => [zeile.brutto, zeile.netto, zeile.steuer].map((wert) => Math.abs(wert))));
+    const ZAHLUNG = /\b(?:bar|gegeben|r(?:ü|ue)ckgeld|kartenzahlung|mastercard|visa|maestro|girocard|ec[- ]?cash|wechselgeld)\b/i;
     const vorkommen = /* @__PURE__ */ new Map();
     for (const zeile of zeilen) {
+      if (ZAHLUNG.test(zeile)) continue;
       for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
         const zahl5 = betragAus(treffer[1] ?? "");
-        if (zahl5 !== void 0) vorkommen.set(zahl5, (vorkommen.get(zahl5) ?? 0) + 1);
+        if (zahl5 !== void 0 && !ausTabelle.has(zahl5)) vorkommen.set(zahl5, (vorkommen.get(zahl5) ?? 0) + 1);
       }
     }
-    const groesser = [...vorkommen].filter(([zahl5, anzahl]) => anzahl >= 2 && zahl5 > betrag + 0.02).map(([zahl5]) => zahl5);
+    const groesser = ausSumme ? [] : [...vorkommen].filter(([zahl5, anzahl]) => anzahl >= 2 && zahl5 > betrag + 0.02).map(([zahl5]) => zahl5);
     if (groesser.length) {
       hinweise.push(
         `Die Steuertabelle ergibt ${betrag.toFixed(2).replace(".", ",")}, aber ${groesser.map((zahl5) => zahl5.toFixed(2).replace(".", ",")).join(" und ")} steht mehrfach auf dem Bon. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
@@ -5474,7 +5570,7 @@ function liesBeleg(text2, heute) {
     const iban = zeile.match(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{2,4}){2,8}\b/i);
     if (iban?.[0]) {
       const blank = iban[0].replace(/\s/g, "").toUpperCase();
-      if (isPlausibleIban(blank)) nimm("iban", blank, "geprueft", zeile);
+      if (isPlausibleIban(blank) && IBAN_LAENGE[blank.slice(0, 2)] === blank.length) nimm("iban", blank, "geprueft", zeile);
     }
     const ustId = zeile.match(/\b([A-Z]{2}\s?\d[\d\s]{6,})\b/);
     if (ustId?.[1] && /ust|vat|umsatzsteuer/i.test(zeile)) {
