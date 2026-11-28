@@ -3128,7 +3128,7 @@ function hash128(seed) {
 }
 
 // src/parse/pdf-text.ts
-import { PDFArray as PDFArray2, PDFDict as PDFDict3, PDFDocument as PDFDocument3, PDFName as PDFName4, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { PDFArray as PDFArray2, PDFDict as PDFDict3, PDFDocument as PDFDocument3, PDFName as PDFName4, PDFNumber as PDFNumber4, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 
 // src/parse/pdf-breiten.ts
 import { PDFArray, PDFDict as PDFDict2, PDFName as PDFName3, PDFNumber as PDFNumber3 } from "pdf-lib";
@@ -3527,6 +3527,20 @@ async function liesPdfText(bytes) {
     let streckung = 1;
     let breitenTabelle = liefereBreiten(doc, nummer);
     let breiten;
+    const mal = (m, n) => [
+      m[0] * n[0] + m[1] * n[2],
+      m[0] * n[1] + m[1] * n[3],
+      m[2] * n[0] + m[3] * n[2],
+      m[2] * n[1] + m[3] * n[3],
+      m[4] * n[0] + m[5] * n[2] + n[4],
+      m[4] * n[1] + m[5] * n[3] + n[5]
+    ];
+    let ctm = [1, 0, 0, 1, 0, 0];
+    const stapel = [];
+    const matrixAus = (werte) => {
+      const zahlen = werte.slice(-6).map(Number);
+      return zahlen.length === 6 && zahlen.every(Number.isFinite) ? zahlen : void 0;
+    };
     const messe = (teile) => laufbreite(teile, breiten, schriftgroesse, zeichenabstand, wortabstand, streckung) * ma;
     const schiebe = (schub) => {
       tx += schub;
@@ -3541,11 +3555,13 @@ async function liesPdfText(bytes) {
     const zeige = (roh, breite) => {
       const text3 = entschluessle(roh, schrift);
       if (text3.trim()) {
+        const [a, b, c, d, e, f] = ctm;
+        const senkrecht = Math.hypot(c, d) || 1;
         stuecke.push({
-          x: tx,
-          y: ty,
-          groesse: schriftgroesse * (md || 1),
-          breite,
+          x: a * tx + c * ty + e,
+          y: b * tx + d * ty + f,
+          groesse: schriftgroesse * (md || 1) * senkrecht,
+          breite: breite * (Math.hypot(a, b) || 1),
           fett: schrift?.fett === true,
           schnitt: schrift?.name ?? "",
           text: text3
@@ -3560,10 +3576,20 @@ async function liesPdfText(bytes) {
          * 2.1.3 bei digitalen Kassenbons von Diska (CHOOZY, 28.11.2026).
          * Ohne diesen Schritt kam aus drei Seiten Text keine einzige Zeile.
          *
-         * Gelesen wird der Inhalt des Formulars mit SEINEN Schriften. Die
-         * Formularmatrix und "cm" werden nicht verrechnet, wie schon auf der
-         * Seite selbst; fuer die Reihenfolge der Zeilen genuegt das.
+         * Gelesen wird der Inhalt des Formulars mit SEINEN Schriften und
+         * seiner Matrix (/Matrix), verrechnet mit der Grafikmatrix.
          */
+        case "q":
+          stapel.push(ctm);
+          break;
+        case "Q":
+          ctm = stapel.pop() ?? ctm;
+          break;
+        case "cm": {
+          const m = matrixAus(operanden);
+          if (m) ctm = mal(m, ctm);
+          break;
+        }
         case "Do": {
           const name = String(operanden[operanden.length - 1] ?? "").replace(/^\//, "");
           const xobjekte = ressourcen?.lookupMaybe(PDFName4.of("XObject"), PDFDict3);
@@ -3571,14 +3597,18 @@ async function liesPdfText(bytes) {
           if (!(strom instanceof PDFRawStream) || tiefe >= 8) break;
           if (strom.dict.lookupMaybe(PDFName4.of("Subtype"), PDFName4)?.asString() !== "/Form") break;
           const eigene = strom.dict.lookupMaybe(PDFName4.of("Resources"), PDFDict3) ?? ressourcen;
-          const vorher = { schriften, breitenTabelle, ressourcen, schrift, breiten };
+          const vorher = { schriften, breitenTabelle, ressourcen, schrift, breiten, ctm, tiefeStapel: stapel.length };
           schriften = lieferSchriften(doc, nummer, eigene);
           breitenTabelle = liefereBreiten(doc, nummer, eigene);
           ressourcen = eigene;
+          const formular = strom.dict.lookupMaybe(PDFName4.of("Matrix"), PDFArray2);
+          const fm = formular ? matrixAus(formular.asArray().map((z) => z instanceof PDFNumber4 ? z.asNumber() : 0)) : void 0;
+          if (fm) ctm = mal(fm, ctm);
           tiefe += 1;
           leseInhalt(latin1(decodePDFRawStream(strom).decode()), aufOperator);
           tiefe -= 1;
-          ({ schriften, breitenTabelle, ressourcen, schrift, breiten } = vorher);
+          stapel.length = vorher.tiefeStapel;
+          ({ schriften, breitenTabelle, ressourcen, schrift, breiten, ctm } = vorher);
           break;
         }
         case "BT":
@@ -3690,7 +3720,7 @@ function zuZeilen(stuecke) {
 
 // src/parse/seitenbilder.ts
 import { unzlibSync } from "fflate";
-import { PDFArray as PDFArray3, PDFBool, PDFDict as PDFDict4, PDFDocument as PDFDocument4, PDFName as PDFName5, PDFNumber as PDFNumber4, PDFRawStream as PDFRawStream2 } from "pdf-lib";
+import { PDFArray as PDFArray3, PDFBool, PDFDict as PDFDict4, PDFDocument as PDFDocument4, PDFName as PDFName5, PDFNumber as PDFNumber5, PDFRawStream as PDFRawStream2 } from "pdf-lib";
 
 // src/parse/ccitt.ts
 var WEISS_ENDE = {
@@ -4130,7 +4160,7 @@ function maskeAlsGrau(punkte) {
 // src/parse/seitenbilder.ts
 var GANZSEITIG_AB = 0.5;
 function zahl3(dict, name) {
-  return dict.lookupMaybe(PDFName5.of(name), PDFNumber4)?.asNumber();
+  return dict.lookupMaybe(PDFName5.of(name), PDFNumber5)?.asNumber();
 }
 function filterkette(dict) {
   const roh = dict.lookup(PDFName5.of("Filter"));
@@ -4841,7 +4871,10 @@ function plusTage(datum, tage) {
   d.setUTCDate(d.getUTCDate() + tage);
   return d.toISOString().slice(0, 10);
 }
-var RECHNUNGSNUMMER = /(?:rechnung(?:s)?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i;
+var RECHNUNGSNUMMER = (
+  // "Rechn. Nr." - so kuerzt SIXT ab (28.11.2026).
+  /(?:rechn(?:ung(?:s)?)?\.?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i
+);
 var DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom)\b/i;
 var FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date)/i;
 var ZIELZEILE = /zahlbar\s+(?:innerhalb\s+von\s+)?(\d{1,3})\s*tagen?/i;
@@ -5278,6 +5311,48 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     }
     return void 0;
   })();
+  const spaltenprobe = (ziel) => {
+    const zahlen = [...gedruckt];
+    const gruppen = /* @__PURE__ */ new Map();
+    for (const n of zahlen) {
+      for (const s of zahlen) {
+        if (s >= n || ![7, 19].some((satz) => Math.abs(round(n * satz / 100) - s) <= 0.01)) continue;
+        const b = round(n + s);
+        if (gedruckt.has(b)) gruppen.set(`${n}|${s}`, { netto: n, steuer: s, brutto: b });
+      }
+    }
+    const werte = [...gruppen.values()];
+    const summe = round(werte.reduce((zwischen, g) => zwischen + g.brutto, 0));
+    if (werte.length < 1 || Math.abs(summe - ziel) > 0.02) return void 0;
+    return {
+      brutto: ziel,
+      netto: round(werte.reduce((zwischen, g) => zwischen + g.netto, 0)),
+      steuer: round(werte.reduce((zwischen, g) => zwischen + g.steuer, 0)),
+      teile: werte.map((g) => g.brutto)
+    };
+  };
+  const mehrfachGedruckt = () => {
+    const zaehler = /* @__PURE__ */ new Map();
+    for (const zeile of zeilen) {
+      if (/\b(?:bar|gegeben|r(?:ü|ue)ckgeld|wechselgeld)\b/i.test(zeile)) continue;
+      for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+        const zahl5 = betragAus(treffer[1] ?? "");
+        if (zahl5 !== void 0) zaehler.set(zahl5, (zaehler.get(zahl5) ?? 0) + 1);
+      }
+    }
+    const kandidaten = [...zaehler].filter(([, anzahl]) => anzahl >= 2).map(([zahl5]) => zahl5);
+    return kandidaten.length ? Math.max(...kandidaten) : void 0;
+  };
+  const nimmSpalten = (spalten) => {
+    const beleg = spalten.teile.map((b) => b.toFixed(2).replace(".", ",")).join(" + ");
+    nimm("brutto", spalten.brutto.toFixed(2), "muster", beleg);
+    nimm("netto", spalten.netto.toFixed(2), "muster", beleg);
+    nimm("steuer", spalten.steuer.toFixed(2), "muster", beleg);
+    abgeleitet = true;
+    hinweise.push(
+      `Betrag aus den Spalten der Steuertabelle: ${beleg} = ${spalten.brutto.toFixed(2).replace(".", ",")}. Ein Steuersatz war nicht lesbar; bitte mit dem Bon vergleichen.`
+    );
+  };
   if ((!saetze.length || fehlendeSaetze.length) && fuss) {
     nimm("brutto", fuss.brutto.toFixed(2), "muster", fuss.zeile);
     nimm("netto", fuss.netto.toFixed(2), "muster", fuss.zeile);
@@ -5285,7 +5360,10 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     abgeleitet = true;
     hinweise.push("Als Kassenbon gelesen, Betrag aus der Summenzeile der Steuertabelle.");
   } else if (saetze.length && fehlendeSaetze.length) {
-    hinweise.push(
+    const ziel = mehrfachGedruckt();
+    const spalten = ziel !== void 0 ? spaltenprobe(ziel) : void 0;
+    if (spalten) nimmSpalten(spalten);
+    else hinweise.push(
       `Der Bon nennt ${fehlendeSaetze.map((satz) => satz.toFixed(2).replace(".", ",")).join(" % und ")} %, dazu wurde keine Zeile der Steuertabelle gefunden. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
     );
   } else if (saetze.length && fremd > 0 && !steht(round(saetze.reduce((zwischen, zeile) => zwischen + zeile.brutto, 0)))) {
@@ -5312,37 +5390,9 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       }
     }
     const groesser = ausSumme ? [] : [...vorkommen].filter(([zahl5, anzahl]) => anzahl >= 2 && zahl5 > betrag + 0.02).map(([zahl5]) => zahl5);
-    const spalten = (() => {
-      if (!groesser.length) return void 0;
-      const ziel = Math.max(...groesser);
-      const zahlen = [...gedruckt];
-      const gruppen = /* @__PURE__ */ new Map();
-      for (const n of zahlen) {
-        for (const s of zahlen) {
-          if (s >= n || ![7, 19].some((satz) => Math.abs(round(n * satz / 100) - s) <= 0.01)) continue;
-          const b = round(n + s);
-          if (gedruckt.has(b) && !gruppen.has(b)) gruppen.set(b, { netto: n, steuer: s });
-        }
-      }
-      const summe = round([...gruppen.keys()].reduce((zwischen, b) => zwischen + b, 0));
-      if (gruppen.size < 1 || Math.abs(summe - ziel) > 0.02) return void 0;
-      const werte = [...gruppen.values()];
-      return {
-        brutto: ziel,
-        netto: round(werte.reduce((zwischen, g) => zwischen + g.netto, 0)),
-        steuer: round(werte.reduce((zwischen, g) => zwischen + g.steuer, 0)),
-        teile: [...gruppen.keys()]
-      };
-    })();
+    const spalten = groesser.length ? spaltenprobe(Math.max(...groesser)) : void 0;
     if (spalten) {
-      const beleg2 = spalten.teile.map((b) => b.toFixed(2).replace(".", ",")).join(" + ");
-      nimm("brutto", spalten.brutto.toFixed(2), "muster", beleg2);
-      nimm("netto", spalten.netto.toFixed(2), "muster", beleg2);
-      nimm("steuer", spalten.steuer.toFixed(2), "muster", beleg2);
-      abgeleitet = true;
-      hinweise.push(
-        `Betrag aus den Spalten der Steuertabelle: ${beleg2} = ${spalten.brutto.toFixed(2).replace(".", ",")}. Ein Steuersatz war nicht lesbar; bitte mit dem Bon vergleichen.`
-      );
+      nimmSpalten(spalten);
     } else if (groesser.length) {
       hinweise.push(
         `Die Steuertabelle ergibt ${betrag.toFixed(2).replace(".", ",")}, aber ${groesser.map((zahl5) => zahl5.toFixed(2).replace(".", ",")).join(" und ")} steht mehrfach auf dem Bon. Der Betrag bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
@@ -5648,7 +5698,8 @@ function liesBeleg(text2, heute) {
   const name = zeilen.slice(0, 8).find(
     (zeile) => (
       // Eine Anrede ist kein Absender.
-      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && !/^\d/.test(zeile)
+      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
+      !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) && !/^\d/.test(zeile)
     )
   );
   if (name) nimm("absender", name, "geraten", name);

@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.5
+npm install git+https://github.com/conct/einvoice.git#v5.8.6
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,26 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.6 – 29.11.2026 · Grafikmatrix in liesPdfText, Spaltenprobe ohne Tabelle
+
+Gemeldet von CHOOZY an einer SIXT-Rechnung: `liesPdfText` lieferte eine
+einzige Zeile je Seite, Rechnungsdatum und -nummer klebten zu
+„26.11.20261001020004043601“. Die Datei ließ sich nicht schwärzen; der
+Fall ist im Test nachgebaut.
+
+- `liesPdfText` führt die Grafikmatrix: `q`/`Q` als Stapel, `cm`, und die
+  `/Matrix` von Form-XObjects. Setzt ein Erzeuger jede Zeile mit
+  „q 1 0 0 1 x y cm BT … 0 0 Td (…) Tj ET Q“, liegen die Stücke jetzt an
+  ihrer Stelle statt alle bei (0, 0). Schriftgröße und Breite werden mit
+  skaliert.
+- Rechnungsnummer auch nach „Rechn. Nr.“.
+- Spaltenprobe auch dann, wenn die Steuertabelle gar kein Ergebnis liefert
+  (fünftes Netto-Foto, „19%“ ohne Zahl). Gruppen werden nach Netto und Steuer
+  unterschieden, nicht nach dem Brutto: Zwei Sätze mit gleichem Brutto
+  (Kaufland: 4,00 zu 19 % und 4,00 zu 7 %) gingen sonst zu einer zusammen.
+- Eine Zeile mit Menge oder Größe („2X“, „20x0,5L“, „87g“) ist nie der
+  Absender.
 
 ## v5.8.5 – 28.11.2026 · Eurozeichen aus mPDF, Rechnungsdatum vor Bestelldatum
 

@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 
 import { laufbreite, liefereBreiten, type Breiten } from './pdf-breiten';
 
@@ -532,6 +532,29 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
     let breiten: Breiten | undefined;
 
     /*
+     * DIE GRAFIKMATRIX (CTM), seit 5.8.6. Eine SIXT-Rechnung setzt jede Zeile
+     * mit "q 1 0 0 1 x y cm BT ... 0 0 Td (...) Tj ET Q" - die Position steckt
+     * allein in "cm". Ohne sie lagen alle Stuecke bei (0, 0): eine einzige
+     * Zeile je Seite, "26.11.20261001020004043601" (CHOOZY, 28.11.2026).
+     * Gefuehrt wird sie mit q/Q als Stapel, auch durch Formulare hindurch.
+     */
+    type Matrix = [number, number, number, number, number, number];
+    const mal = (m: Matrix, n: Matrix): Matrix => [
+      m[0] * n[0] + m[1] * n[2],
+      m[0] * n[1] + m[1] * n[3],
+      m[2] * n[0] + m[3] * n[2],
+      m[2] * n[1] + m[3] * n[3],
+      m[4] * n[0] + m[5] * n[2] + n[4],
+      m[4] * n[1] + m[5] * n[3] + n[5],
+    ];
+    let ctm: Matrix = [1, 0, 0, 1, 0, 0];
+    const stapel: Matrix[] = [];
+    const matrixAus = (werte: Wert[]): Matrix | undefined => {
+      const zahlen = werte.slice(-6).map(Number);
+      return zahlen.length === 6 && zahlen.every(Number.isFinite) ? (zahlen as Matrix) : undefined;
+    };
+
+    /*
      * Weiterruecken um die Breite des Gesetzten - nur die Textmatrix, nicht
      * die Zeilenmatrix. Ohne diesen Schritt meldet ein Dokument, das mehrere
      * Laeufe hintereinander setzt, fuer alle dieselbe Stelle; die Stuecke
@@ -556,11 +579,13 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
     const zeige = (roh: number[], breite: number) => {
       const text = entschluessle(roh, schrift);
       if (text.trim()) {
+        const [a, b, c, d, e, f] = ctm;
+        const senkrecht = Math.hypot(c, d) || 1;
         stuecke.push({
-          x: tx,
-          y: ty,
-          groesse: schriftgroesse * (md || 1),
-          breite,
+          x: a * tx + c * ty + e,
+          y: b * tx + d * ty + f,
+          groesse: schriftgroesse * (md || 1) * senkrecht,
+          breite: breite * (Math.hypot(a, b) || 1),
           fett: schrift?.fett === true,
           schnitt: schrift?.name ?? '',
           text,
@@ -576,10 +601,20 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
          * 2.1.3 bei digitalen Kassenbons von Diska (CHOOZY, 28.11.2026).
          * Ohne diesen Schritt kam aus drei Seiten Text keine einzige Zeile.
          *
-         * Gelesen wird der Inhalt des Formulars mit SEINEN Schriften. Die
-         * Formularmatrix und "cm" werden nicht verrechnet, wie schon auf der
-         * Seite selbst; fuer die Reihenfolge der Zeilen genuegt das.
+         * Gelesen wird der Inhalt des Formulars mit SEINEN Schriften und
+         * seiner Matrix (/Matrix), verrechnet mit der Grafikmatrix.
          */
+        case 'q':
+          stapel.push(ctm);
+          break;
+        case 'Q':
+          ctm = stapel.pop() ?? ctm;
+          break;
+        case 'cm': {
+          const m = matrixAus(operanden);
+          if (m) ctm = mal(m, ctm);
+          break;
+        }
         case 'Do': {
           const name = String(operanden[operanden.length - 1] ?? '').replace(/^\//, '');
           const xobjekte = ressourcen?.lookupMaybe(PDFName.of('XObject'), PDFDict);
@@ -588,14 +623,18 @@ export async function liesPdfText(bytes: Uint8Array): Promise<PdfText> {
           if (strom.dict.lookupMaybe(PDFName.of('Subtype'), PDFName)?.asString() !== '/Form') break;
 
           const eigene = strom.dict.lookupMaybe(PDFName.of('Resources'), PDFDict) ?? ressourcen;
-          const vorher = { schriften, breitenTabelle, ressourcen, schrift, breiten };
+          const vorher = { schriften, breitenTabelle, ressourcen, schrift, breiten, ctm, tiefeStapel: stapel.length };
           schriften = lieferSchriften(doc, nummer, eigene);
           breitenTabelle = liefereBreiten(doc, nummer, eigene);
           ressourcen = eigene;
+          const formular = strom.dict.lookupMaybe(PDFName.of('Matrix'), PDFArray);
+          const fm = formular ? matrixAus(formular.asArray().map((z) => (z instanceof PDFNumber ? z.asNumber() : 0))) : undefined;
+          if (fm) ctm = mal(fm, ctm);
           tiefe += 1;
           leseInhalt(latin1(decodePDFRawStream(strom).decode()), aufOperator);
           tiefe -= 1;
-          ({ schriften, breitenTabelle, ressourcen, schrift, breiten } = vorher);
+          stapel.length = vorher.tiefeStapel;
+          ({ schriften, breitenTabelle, ressourcen, schrift, breiten, ctm } = vorher);
           break;
         }
         case 'BT':

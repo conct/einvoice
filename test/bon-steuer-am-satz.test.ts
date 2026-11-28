@@ -94,3 +94,22 @@ describe('Das vierte Netto-Foto', () => {
     expect(v.nummer).toBeUndefined();
   });
 });
+
+/*
+ * Fuenftes Foto (CHOOZY, 28.11.2026): "19%" ohne Zahl, die 4,34 abgetrennt -
+ * die Tabelle lieferte GAR KEIN Ergebnis, die Spaltenprobe kam nie zum Zug.
+ * Und der Artikelblock stand vor "Netto": "Paulangr Spezi 20x0,5L" wurde
+ * Absender.
+ */
+describe('Das fuenfte Netto-Foto', () => {
+  const fuenfter = (JSON.parse(readFileSync(new URL('./netto-artikel-vorn.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(fuenfter, '2026-11-29').vorschlag;
+
+  it('kommt auch ohne Tabellenergebnis ueber die Spalten auf 39,12', () => {
+    expect(v).toMatchObject({ brutto: 39.12, netto: 34, steuer: 5.12 });
+  });
+
+  it('nimmt keinen Artikel mit Mengenangabe als Absender', () => {
+    expect(v.absender).toBe('Netto');
+  });
+});

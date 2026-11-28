@@ -220,7 +220,8 @@ function plusTage(datum: IsoDate, tage: number): IsoDate {
 }
 
 const RECHNUNGSNUMMER =
-  /(?:rechnung(?:s)?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i;
+  // "Rechn. Nr." - so kuerzt SIXT ab (28.11.2026).
+  /(?:rechn(?:ung(?:s)?)?\.?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i;
 
 const DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom)\b/i;
 const FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date)/i;
@@ -970,6 +971,64 @@ function liesKassenbon(
     return undefined;
   })();
 
+  /*
+   * DIE SPALTENPROBE (seit 5.8.4): Dreiergruppen Netto + Steuer = Brutto,
+   * deren Steuer GENAU 7 % oder 19 % des Netto ist, und deren Summe ALLER
+   * Gruppen das Ziel trifft - eine mehrfach gedruckte Zahl.
+   */
+  const spaltenprobe = (ziel: number) => {
+    const zahlen = [...gedruckt];
+    /*
+     * Je Gruppe nach Netto UND Steuer, nicht nach dem Brutto: Zwei Saetze
+     * koennen dasselbe Brutto haben (Kaufland: 4,00 zu 19 % und 4,00 zu 7 %).
+     * Nach Brutto zusammengefasst ging eine Gruppe verloren, und 4,00 statt
+     * 8,00 kam heraus.
+     */
+    const gruppen = new Map<string, { netto: number; steuer: number; brutto: number }>();
+    for (const n of zahlen) {
+      for (const s of zahlen) {
+        if (s >= n || ![7, 19].some((satz) => Math.abs(round((n * satz) / 100) - s) <= 0.01)) continue;
+        const b = round(n + s);
+        if (gedruckt.has(b)) gruppen.set(`${n}|${s}`, { netto: n, steuer: s, brutto: b });
+      }
+    }
+    const werte = [...gruppen.values()];
+    const summe = round(werte.reduce((zwischen, g) => zwischen + g.brutto, 0));
+    if (werte.length < 1 || Math.abs(summe - ziel) > 0.02) return undefined;
+    return {
+      brutto: ziel,
+      netto: round(werte.reduce((zwischen, g) => zwischen + g.netto, 0)),
+      steuer: round(werte.reduce((zwischen, g) => zwischen + g.steuer, 0)),
+      teile: werte.map((g) => g.brutto),
+    };
+  };
+
+  /** Die groesste Zahl, die mindestens zweimal frei dasteht - ohne Zahlungszeilen. */
+  const mehrfachGedruckt = (): number | undefined => {
+    const zaehler = new Map<number, number>();
+    for (const zeile of zeilen) {
+      if (/\b(?:bar|gegeben|r(?:ü|ue)ckgeld|wechselgeld)\b/i.test(zeile)) continue;
+      for (const treffer of zeile.matchAll(/(?:^|[^\d.,])(\d{1,5},\d{2})(?![\d,])/g)) {
+        const zahl = betragAus(treffer[1] ?? '');
+        if (zahl !== undefined) zaehler.set(zahl, (zaehler.get(zahl) ?? 0) + 1);
+      }
+    }
+    const kandidaten = [...zaehler].filter(([, anzahl]) => anzahl >= 2).map(([zahl]) => zahl);
+    return kandidaten.length ? Math.max(...kandidaten) : undefined;
+  };
+
+  const nimmSpalten = (spalten: NonNullable<ReturnType<typeof spaltenprobe>>) => {
+    const beleg = spalten.teile.map((b) => b.toFixed(2).replace('.', ',')).join(' + ');
+    nimm('brutto', spalten.brutto.toFixed(2), 'muster', beleg);
+    nimm('netto', spalten.netto.toFixed(2), 'muster', beleg);
+    nimm('steuer', spalten.steuer.toFixed(2), 'muster', beleg);
+    abgeleitet = true;
+    hinweise.push(
+      `Betrag aus den Spalten der Steuertabelle: ${beleg} = ${spalten.brutto.toFixed(2).replace('.', ',')}.`
+      + ' Ein Steuersatz war nicht lesbar; bitte mit dem Bon vergleichen.',
+    );
+  };
+
   if ((!saetze.length || fehlendeSaetze.length) && fuss) {
     /*
      * Brutto ist nicht 'geprueft': Gesehen wurde es nur in dieser einen
@@ -983,7 +1042,15 @@ function liesKassenbon(
     abgeleitet = true;
     hinweise.push('Als Kassenbon gelesen, Betrag aus der Summenzeile der Steuertabelle.');
   } else if (saetze.length && fehlendeSaetze.length) {
-    hinweise.push(
+    /*
+     * Auch hier die Spaltenprobe: Netto-Bon, fuenftes Foto - "19%" ohne Zahl,
+     * die 4,34 abgetrennt. Ohne Tabellenergebnis kam die Probe nie zum Zug
+     * (CHOOZY, 28.11.2026).
+     */
+    const ziel = mehrfachGedruckt();
+    const spalten = ziel !== undefined ? spaltenprobe(ziel) : undefined;
+    if (spalten) nimmSpalten(spalten);
+    else hinweise.push(
       `Der Bon nennt ${fehlendeSaetze.map((satz) => satz.toFixed(2).replace('.', ',')).join(' % und ')} %,`
       + ' dazu wurde keine Zeile der Steuertabelle gefunden. Der Betrag bleibt leer, damit keine Teilsumme'
       + ' in die Buchhaltung geraet.',
@@ -1073,39 +1140,10 @@ function liesKassenbon(
      * (22,84 + 4,34 = 27,18; 11,16 + 0,78 = 11,94). Die Summe ALLER solchen
      * Gruppen muss die mehrfach gedruckte Zahl treffen (39,12).
      */
-    const spalten = (() => {
-      if (!groesser.length) return undefined;
-      const ziel = Math.max(...groesser);
-      const zahlen = [...gedruckt];
-      const gruppen = new Map<number, { netto: number; steuer: number }>();
-      for (const n of zahlen) {
-        for (const s of zahlen) {
-          if (s >= n || ![7, 19].some((satz) => Math.abs(round((n * satz) / 100) - s) <= 0.01)) continue;
-          const b = round(n + s);
-          if (gedruckt.has(b) && !gruppen.has(b)) gruppen.set(b, { netto: n, steuer: s });
-        }
-      }
-      const summe = round([...gruppen.keys()].reduce((zwischen, b) => zwischen + b, 0));
-      if (gruppen.size < 1 || Math.abs(summe - ziel) > 0.02) return undefined;
-      const werte = [...gruppen.values()];
-      return {
-        brutto: ziel,
-        netto: round(werte.reduce((zwischen, g) => zwischen + g.netto, 0)),
-        steuer: round(werte.reduce((zwischen, g) => zwischen + g.steuer, 0)),
-        teile: [...gruppen.keys()],
-      };
-    })();
+    const spalten = groesser.length ? spaltenprobe(Math.max(...groesser)) : undefined;
 
     if (spalten) {
-      const beleg = spalten.teile.map((b) => b.toFixed(2).replace('.', ',')).join(' + ');
-      nimm('brutto', spalten.brutto.toFixed(2), 'muster', beleg);
-      nimm('netto', spalten.netto.toFixed(2), 'muster', beleg);
-      nimm('steuer', spalten.steuer.toFixed(2), 'muster', beleg);
-      abgeleitet = true;
-      hinweise.push(
-        `Betrag aus den Spalten der Steuertabelle: ${beleg} = ${spalten.brutto.toFixed(2).replace('.', ',')}.`
-        + ' Ein Steuersatz war nicht lesbar; bitte mit dem Bon vergleichen.',
-      );
+      nimmSpalten(spalten);
     } else if (groesser.length) {
       hinweise.push(
         `Die Steuertabelle ergibt ${betrag.toFixed(2).replace('.', ',')}, aber ${groesser
@@ -1741,6 +1779,8 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
         zeile.length <= 60 &&
         /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) &&
         !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) &&
+        // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
+        !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) &&
         !/^\d/.test(zeile),
     );
   if (name) nimm('absender', name, 'geraten', name);
