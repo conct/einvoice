@@ -499,6 +499,22 @@ function liesKassenbon(
   }
 
   /*
+   * "BonNr" allein, die Nummer in der NAECHSTEN Zeile - Wreesmann setzt
+   * Beschriftung und Wert untereinander (CHOOZY, 29.11.2026). Die Folgezeile
+   * muss nur aus der Nummer bestehen; aus "01000202621507218856" daneben
+   * wird nichts gegriffen. "BNr" vom Kartenterminal bleibt aussen vor.
+   */
+  if (!nummerDa) {
+    zeilen.some((zeile, stelle) => {
+      const folgt = zeilen[stelle + 1] ?? '';
+      if (!/^bon[\s-]*nr\.?:?$/i.test(zeile) || !/^\d{3,10}$/.test(folgt)) return false;
+      nimm('nummer', folgt, 'muster', `${zeile} | ${folgt}`);
+      nummerDa = true;
+      return true;
+    });
+  }
+
+  /*
    * "Beleg-Nr, 9621/015/00002" - so druckt eine Tankstelle (28.11.2026).
    * Das Komma statt des Punkts ist ein Lesefehler der Erkennung, die
    * Schraegstriche gehoeren zur Nummer.

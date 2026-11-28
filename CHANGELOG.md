@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.7
+npm install git+https://github.com/conct/einvoice.git#v5.8.8
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,13 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.8 – 29.11.2026 · Bonnummer unter ihrer Beschriftung
+
+- „BonNr“ allein in einer Zeile, die Nummer in der nächsten („721885“,
+  Wreesmann, Rohtext von CHOOZY). Die Folgezeile muss nur aus der Nummer
+  bestehen; Ziffernfolgen wie „01000202621507218856“ werden nicht angetastet.
+  „BNr“ vom Kartenterminal zählt weiterhin nicht als Bonnummer.
 
 ## v5.8.7 – 29.11.2026 · Ortszeile als Rechnungsdatum
 

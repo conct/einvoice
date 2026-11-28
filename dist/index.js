@@ -5073,6 +5073,15 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     }
   }
   if (!nummerDa) {
+    zeilen.some((zeile, stelle) => {
+      const folgt = zeilen[stelle + 1] ?? "";
+      if (!/^bon[\s-]*nr\.?:?$/i.test(zeile) || !/^\d{3,10}$/.test(folgt)) return false;
+      nimm("nummer", folgt, "muster", `${zeile} | ${folgt}`);
+      nummerDa = true;
+      return true;
+    });
+  }
+  if (!nummerDa) {
     for (const zeile of zeilen) {
       const treffer = zeile.match(/\bbeleg\s*-?\s*nr\.?\s*[:.,#]?\s*(\d[\d/-]{2,}\d)/i);
       if (treffer?.[1]) {

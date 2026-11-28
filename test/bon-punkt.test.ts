@@ -92,3 +92,17 @@ Gesamtbetrag 1.234,56 EUR`, '2026-11-28').vorschlag;
     expect(w.datum).toBe('2026-10-16');
   });
 });
+
+/*
+ * Wreesmann, 03.08.2026 (CHOOZY, 29.11.2026): "BonNr" allein, "721885" in der
+ * naechsten Zeile. Daneben "01000202621507218856" - darin steckt "7218856",
+ * das darf nicht gegriffen werden.
+ */
+describe('Die Bonnummer unter ihrer Beschriftung', () => {
+  const text = (JSON.parse(readFileSync(new URL('./wreesmann-bonnr.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const v = liesBeleg(text, '2026-11-29').vorschlag;
+
+  it('liest 721885 und die uebrigen Felder', () => {
+    expect(v).toMatchObject({ nummer: '721885', datum: '2026-08-03', brutto: 11.98, netto: 10.07, steuer: 1.91, ustId: 'DE199502432' });
+  });
+});
