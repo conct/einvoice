@@ -1119,10 +1119,29 @@ function liesKassenbon(
       const versal = (zeile: string) => {
         const buchstaben = zeile.match(/[A-Za-zÄÖÜäöüß]/g) ?? [];
         const gross = zeile.match(/[A-ZÄÖÜ]/g) ?? [];
-        return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8;
+        /*
+         * ABER KEIN ARTIKEL. Artikel stehen auf dem Bon ebenfalls in
+         * Grossbuchstaben, nur abgekuerzt: "HALLOREN 0'S VANI.",
+         * "HERZ .BRATK.Z.SP." (Diska, CHOOZY, 28.11.2026 - die Erkennung
+         * sortierte den Artikelblock direkt ueber die Anschrift). Ein
+         * Ladenname kuerzt nicht mit Punkt ab.
+         */
+        const abgekuerzt = /[A-Za-zÄÖÜ]\.(?:\s|$|[A-Za-zÄÖÜ])/.test(zeile);
+        return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8 && !abgekuerzt;
       };
-      const kandidaten = [...darueber, ...darunter];
-      const name = kandidaten.find(versal) ?? darueber[0] ?? darunter[0];
+      /*
+       * Reihenfolge (seit 5.7.4): Grossbuchstaben DARUEBER, dann die Zeile
+       * UNMITTELBAR darueber, dann Grossbuchstaben darunter, dann die
+       * naechste darueber oder darunter. Die Erkennung sortiert Bloecke
+       * beliebig; unter der Anschrift landete bei Diska "PFAND".
+       */
+      const direkt = zeilen[stelle - 1];
+      const name =
+        darueber.find(versal) ??
+        (nameArtig(direkt) ? direkt : undefined) ??
+        darunter.find(versal) ??
+        darueber[0] ??
+        darunter[0];
 
       if (name) {
         nimm('absender', heilerName(name, name), 'muster', name);

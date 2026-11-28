@@ -5186,10 +5186,11 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       const versal = (zeile) => {
         const buchstaben = zeile.match(/[A-Za-zÄÖÜäöüß]/g) ?? [];
         const gross = zeile.match(/[A-ZÄÖÜ]/g) ?? [];
-        return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8;
+        const abgekuerzt = /[A-Za-zÄÖÜ]\.(?:\s|$|[A-Za-zÄÖÜ])/.test(zeile);
+        return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8 && !abgekuerzt;
       };
-      const kandidaten = [...darueber, ...darunter];
-      const name = kandidaten.find(versal) ?? darueber[0] ?? darunter[0];
+      const direkt = zeilen[stelle - 1];
+      const name = darueber.find(versal) ?? (nameArtig(direkt) ? direkt : void 0) ?? darunter.find(versal) ?? darueber[0] ?? darunter[0];
       if (name) {
         nimm("absender", heilerName(name, name), "muster", name);
       } else {

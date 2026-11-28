@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.7.3
+npm install git+https://github.com/conct/einvoice.git#v5.7.4
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,22 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.7.4 – 28.11.2026 · Artikel sind kein Ladenname
+
+Gemessen an einem Diska-Bon (Rohtext von CHOOZY): Die Erkennung sortierte den
+Artikelblock direkt über die Anschrift, und der Artikel „HALLOREN 0'S VANI.“
+wurde zum Absender. Großbuchstaben hatten Vorrang.
+
+- Eine Zeile in Großbuchstaben zählt nur noch als Ladenname, wenn sie nicht
+  mit Punkt abgekürzt ist („VANI.“, „BRATK.Z.SP.“). So kürzen Kassen
+  Artikel, keine Läden.
+- Neue Reihenfolge im Fenster um die Straße: Großbuchstaben darüber, dann die
+  Zeile unmittelbar darüber, dann Großbuchstaben darunter, dann die nächste
+  Zeile darüber oder darunter. Unter der Anschrift landen oft Artikel
+  („PFAND“).
+
+**Bricht:** Bei manchen Bons ändert sich der vorgeschlagene Absender.
 
 ## v5.7.3 – 28.11.2026 · Posten ohne Steuer auf dem Bon
 
