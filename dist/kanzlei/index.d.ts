@@ -1,5 +1,5 @@
 import { a as Invoice, P as Party } from '../invoice-Diu1WYJB.js';
-import { D as DeclaredTotals, d as InvoiceSyntax, h as SourceKind, a as Belegdaten, R as ReceivedInvoice, I as IsoDate, f as Skontostufe } from '../receive-DNJf0qcC.js';
+import { D as DeclaredTotals, e as InvoiceSyntax, i as SourceKind, a as Belegdaten, R as ReceivedInvoice, I as IsoDate, g as Skontostufe } from '../receive-B8fC-bbX.js';
 import 'zod';
 
 /**

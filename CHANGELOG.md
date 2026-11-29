@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.9.1
+npm install git+https://github.com/conct/einvoice.git#v5.10.0
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,22 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.10.0 – 29.11.2026 · liesBeleg mit QR-Code der Kasse
+
+Abgestimmt mit CHOOZY. Bisher führten beide Apps Code und Text selbst zusammen.
+
+- `liesBeleg(text, heute, { code })`: Ist `code` ein Kassen-Code nach
+  § 146a AO, gewinnen daraus Brutto, Netto, Steuer und Datum, als
+  `'geprueft'` mit der Herkunft `beleg: 'QR-Code der Kasse'`. Es gibt keine
+  neue Sicherheitsstufe. Die Vorgangsnummer wird nur genommen, wenn keine
+  gedruckte Nummer erkannt wurde; der Absender bleibt aus dem Text.
+- Weicht der Betrag im Text ab, steht es in `hinweise`. Den Code rechnet
+  niemand nach, die Kasse hat ihn signiert. Ein anderer Code wird mit einem
+  Hinweis übergangen.
+- `Belegbefund.text`: Mit Code steht hier der Text zum Aufbewahren, also der
+  erkannte Text und darunter der rohe Code.
+- Ohne `code` ändert sich nichts.
 
 ## v5.9.1 – 29.11.2026 · Spende: ganze Beträge, Zahltag
 

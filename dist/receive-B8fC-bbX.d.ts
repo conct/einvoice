@@ -301,6 +301,18 @@ interface Belegbefund {
      * Seit 5.9.0.
      */
     belegart?: 'spende';
+    /**
+     * Der Text zum Aufbewahren, wenn ein QR-Code der Kasse mitgelesen wurde:
+     * der erkannte Text und darunter der rohe Code. Wer spaeter fragt, woher ein
+     * Betrag kommt, findet die Zeichenkette, die die Kasse signiert hat. Fehlt
+     * ohne Code - dann ist der erkannte Text selbst aufzubewahren. Seit 5.10.0.
+     */
+    text?: string;
+}
+/** Was liesBeleg ausser dem Text noch bekommen kann. Seit 5.10.0. */
+interface Beleglesart {
+    /** Der decodierte Inhalt eines QR-Codes auf dem Beleg, roh. */
+    code?: string;
 }
 /**
  * Ist der Text eine Zuwendungsbestaetigung?
@@ -346,7 +358,7 @@ declare function datumAus(text: string): IsoDate | undefined;
  */
 declare function istKassenbon(zeilen: readonly string[]): boolean;
 /** Liest einen Beleg aus dem erkannten Text. */
-declare function liesBeleg(text: string, heute?: IsoDate): Belegbefund;
+declare function liesBeleg(text: string, heute?: IsoDate, lesart?: Beleglesart): Belegbefund;
 /**
  * Reicht das zum Behalten?
  *
@@ -383,4 +395,4 @@ declare function readEInvoice(bytes: Uint8Array, filename?: string): Promise<Rec
 /** Formaterkennung anhand der ersten Bytes, nicht anhand der Dateiendung. */
 declare function detectKind(bytes: Uint8Array): SourceKind;
 
-export { readEInvoice as A, type Belegbefund as B, skontobetrag as C, type DeclaredTotals as D, type ExtractedAttachment as E, skontofrist as F, skontosatz as G, skontozeile as H, type IsoDate as I, toCiiDate as J, validateInvoice as K, vollstaendig as L, zahlungsbedingungen as M, type ParsedInvoice as P, type ReceivedInvoice as R, type Severity as S, type ValidationIssue as V, type Belegdaten as a, type Belegfeld as b, type Belegfund as c, type InvoiceSyntax as d, type Sicherheit as e, type Skontostufe as f, SkontostufeSchema as g, type SourceKind as h, type ValidationResult as i, addDays as j, betragAmZeilenende as k, betragAus as l, datumAus as m, detectKind as n, extractAttachments as o, extractInvoiceXml as p, formatDate as q, isIsoDate as r, isPlausibleIban as s, isPlausibleLeitwegId as t, isPlausibleVatId as u, istKassenbon as v, istZuwendungsbestaetigung as w, liesBeleg as x, liesZahlungsbedingungen as y, parseInvoiceXml as z };
+export { parseInvoiceXml as A, type Belegbefund as B, readEInvoice as C, type DeclaredTotals as D, type ExtractedAttachment as E, skontobetrag as F, skontofrist as G, skontosatz as H, type IsoDate as I, skontozeile as J, toCiiDate as K, validateInvoice as L, vollstaendig as M, zahlungsbedingungen as N, type ParsedInvoice as P, type ReceivedInvoice as R, type Severity as S, type ValidationIssue as V, type Belegdaten as a, type Belegfeld as b, type Belegfund as c, type Beleglesart as d, type InvoiceSyntax as e, type Sicherheit as f, type Skontostufe as g, SkontostufeSchema as h, type SourceKind as i, type ValidationResult as j, addDays as k, betragAmZeilenende as l, betragAus as m, datumAus as n, detectKind as o, extractAttachments as p, extractInvoiceXml as q, formatDate as r, isIsoDate as s, isPlausibleIban as t, isPlausibleLeitwegId as u, isPlausibleVatId as v, istKassenbon as w, istZuwendungsbestaetigung as x, liesBeleg as y, liesZahlungsbedingungen as z };

@@ -4814,6 +4814,77 @@ function ciiDate(value) {
   return void 0;
 }
 
+// src/parse/kassenbon.ts
+var SAETZE = [19, 7, 10.7, 5.5, 0];
+function zahl4(text2) {
+  if (!/^-?\d+(?:\.\d+)?$/.test(text2.trim())) return void 0;
+  const wert = Number(text2.trim());
+  return Number.isFinite(wert) ? round(wert) : void 0;
+}
+function tagAus(zeitpunkt) {
+  const wann = new Date(zeitpunkt);
+  if (Number.isNaN(wann.getTime())) return void 0;
+  return [
+    wann.getFullYear(),
+    String(wann.getMonth() + 1).padStart(2, "0"),
+    String(wann.getDate()).padStart(2, "0")
+  ].join("-");
+}
+function istKassenbonCode(text2) {
+  return /^V\d+;[^;]*;Kassenbeleg-V\d/i.test(text2.trim());
+}
+function liesKassenbonCode(text2) {
+  const roh = (text2 ?? "").trim();
+  if (!istKassenbonCode(roh)) return void 0;
+  const felder = roh.split(";");
+  const [, kasse = "", , vorgangsdaten = "", vorgang = "", , startzeit = "", logzeit = ""] = felder;
+  const teile = vorgangsdaten.split("^");
+  if (teile.length < 2 || !/^beleg$/i.test((teile[0] ?? "").trim())) return void 0;
+  const hinweise = [];
+  const betraege = (teile[1] ?? "").split("_").map((stueck) => zahl4(stueck));
+  const saetze = [];
+  betraege.forEach((brutto2, stelle) => {
+    const satz = SAETZE[stelle];
+    if (brutto2 === void 0 || satz === void 0 || brutto2 === 0) return;
+    const netto2 = round(brutto2 / (1 + satz / 100));
+    saetze.push({ satz, brutto: brutto2, netto: netto2, steuer: round(brutto2 - netto2) });
+  });
+  if (betraege.length > SAETZE.length) {
+    hinweise.push("Der Code nennt mehr Steuersaetze, als das Format kennt - die zusaetzlichen bleiben liegen.");
+  }
+  const zahlungen = [];
+  for (const stueck of (teile[2] ?? "").split("_")) {
+    if (!stueck.trim()) continue;
+    const [betrag = "", art = ""] = stueck.split(":");
+    const wert = zahl4(betrag);
+    if (wert !== void 0) zahlungen.push({ betrag: wert, art: art.trim() || "unbekannt" });
+  }
+  const brutto = round(saetze.reduce((summe, satz) => summe + satz.brutto, 0));
+  const netto = round(saetze.reduce((summe, satz) => summe + satz.netto, 0));
+  const steuer = round(saetze.reduce((summe, satz) => summe + satz.steuer, 0));
+  const gezahlt = round(zahlungen.reduce((summe, zahlung) => summe + zahlung.betrag, 0));
+  if (zahlungen.length && Math.abs(gezahlt - brutto) > 0.02) {
+    hinweise.push(
+      `Die Zahlungen ergeben ${gezahlt.toFixed(2)}, die Steuersaetze ${brutto.toFixed(2)}.`
+    );
+  }
+  const zeitpunkt = logzeit.trim() || startzeit.trim();
+  const datum = tagAus(zeitpunkt);
+  if (zeitpunkt && !datum) hinweise.push("Der Zeitstempel des Codes liess sich nicht lesen.");
+  return {
+    kasse: kasse.trim(),
+    vorgang: vorgang.trim(),
+    zeitpunkt,
+    ...datum ? { datum } : {},
+    brutto,
+    netto,
+    steuer,
+    saetze,
+    zahlungen,
+    hinweise
+  };
+}
+
 // src/parse/beleg.ts
 function istZuwendungsbestaetigung(text2) {
   return /zuwendungsbest(?:ä|ae)tigung|best(?:ä|ae)tigung (?:ü|ue)ber (?:geld|sach)zuwendung|spendenquittung|spendenbescheinigung|spendenbest(?:ä|ae)tigung|§\s*10b|steuerbeg(?:ü|ue)nstigte(?:n)? zwecke/i.test(
@@ -5664,7 +5735,65 @@ function ohneBeschriftung(zeilen, brutto, nimm, hinweise, nettoGelesen, steuerGe
   );
   return true;
 }
-function liesBeleg(text2, heute) {
+function liesBeleg(text2, heute, lesart = {}) {
+  const befund = liesBelegtext(text2, heute);
+  const roh = lesart.code?.trim();
+  if (!roh) return befund;
+  return mitKassencode(befund, text2, roh);
+}
+var AUS_DEM_CODE = "QR-Code der Kasse";
+function mitKassencode(befund, text2, roh) {
+  const bon = liesKassenbonCode(roh);
+  if (!bon) {
+    return {
+      ...befund,
+      hinweise: [...befund.hinweise, "Der mitgelesene QR-Code ist kein Kassen-Code nach Paragraf 146a AO - \xFCbergangen."]
+    };
+  }
+  const gedruckt = befund.vorschlag.brutto;
+  const werte = [
+    ["brutto", bon.brutto.toFixed(2)],
+    ["netto", bon.netto.toFixed(2)],
+    ["steuer", bon.steuer.toFixed(2)],
+    ...bon.datum ? [["datum", bon.datum]] : [],
+    ...!befund.vorschlag.nummer && bon.vorgang ? [["nummer", bon.vorgang]] : []
+  ];
+  const ersetzt = new Set(werte.map(([feld]) => feld));
+  const funde = [
+    ...befund.funde.filter((fund) => !ersetzt.has(fund.feld)),
+    ...werte.map(([feld, wert]) => ({ feld, wert, sicherheit: "geprueft", beleg: AUS_DEM_CODE }))
+  ];
+  const ueberholt = [
+    /^Kein Rechnungsbetrag gefunden/,
+    ...bon.datum ? [/^Kein Rechnungsdatum gefunden/] : [],
+    ...ersetzt.has("nummer") ? [/^Keine Rechnungsnummer gefunden/] : []
+  ];
+  const hinweise = befund.hinweise.filter((hinweis) => !ueberholt.some((muster) => muster.test(hinweis)));
+  if (gedruckt !== void 0 && Math.abs(gedruckt - bon.brutto) > 0.01) {
+    hinweise.push(
+      `Im Text stand ${gedruckt.toFixed(2).replace(".", ",")}, der QR-Code der Kasse nennt ${bon.brutto.toFixed(2).replace(".", ",")} - \xFCbernommen ist der Code. Bitte gegen den Bon pr\xFCfen.`
+    );
+  }
+  hinweise.push(...bon.hinweise);
+  return {
+    ...befund,
+    funde,
+    hinweise,
+    vorschlag: {
+      ...befund.vorschlag,
+      brutto: bon.brutto,
+      netto: bon.netto,
+      steuer: bon.steuer,
+      ...bon.datum ? { datum: bon.datum } : {},
+      ...ersetzt.has("nummer") ? { nummer: bon.vorgang } : {}
+    },
+    text: `${text2.trim()}
+
+${AUS_DEM_CODE}:
+${roh}`
+  };
+}
+function liesBelegtext(text2, heute) {
   const roheZeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
   const gefasst = roheZeilen.map((zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, "$1,$2"));
@@ -5876,77 +6005,6 @@ function vollstaendig(erfassung) {
   return Boolean(
     erfassung.nummer?.trim() && erfassung.datum && erfassung.absender?.trim() && erfassung.waehrung && typeof erfassung.brutto === "number" && erfassung.brutto > 0
   );
-}
-
-// src/parse/kassenbon.ts
-var SAETZE = [19, 7, 10.7, 5.5, 0];
-function zahl4(text2) {
-  if (!/^-?\d+(?:\.\d+)?$/.test(text2.trim())) return void 0;
-  const wert = Number(text2.trim());
-  return Number.isFinite(wert) ? round(wert) : void 0;
-}
-function tagAus(zeitpunkt) {
-  const wann = new Date(zeitpunkt);
-  if (Number.isNaN(wann.getTime())) return void 0;
-  return [
-    wann.getFullYear(),
-    String(wann.getMonth() + 1).padStart(2, "0"),
-    String(wann.getDate()).padStart(2, "0")
-  ].join("-");
-}
-function istKassenbonCode(text2) {
-  return /^V\d+;[^;]*;Kassenbeleg-V\d/i.test(text2.trim());
-}
-function liesKassenbonCode(text2) {
-  const roh = (text2 ?? "").trim();
-  if (!istKassenbonCode(roh)) return void 0;
-  const felder = roh.split(";");
-  const [, kasse = "", , vorgangsdaten = "", vorgang = "", , startzeit = "", logzeit = ""] = felder;
-  const teile = vorgangsdaten.split("^");
-  if (teile.length < 2 || !/^beleg$/i.test((teile[0] ?? "").trim())) return void 0;
-  const hinweise = [];
-  const betraege = (teile[1] ?? "").split("_").map((stueck) => zahl4(stueck));
-  const saetze = [];
-  betraege.forEach((brutto2, stelle) => {
-    const satz = SAETZE[stelle];
-    if (brutto2 === void 0 || satz === void 0 || brutto2 === 0) return;
-    const netto2 = round(brutto2 / (1 + satz / 100));
-    saetze.push({ satz, brutto: brutto2, netto: netto2, steuer: round(brutto2 - netto2) });
-  });
-  if (betraege.length > SAETZE.length) {
-    hinweise.push("Der Code nennt mehr Steuersaetze, als das Format kennt - die zusaetzlichen bleiben liegen.");
-  }
-  const zahlungen = [];
-  for (const stueck of (teile[2] ?? "").split("_")) {
-    if (!stueck.trim()) continue;
-    const [betrag = "", art = ""] = stueck.split(":");
-    const wert = zahl4(betrag);
-    if (wert !== void 0) zahlungen.push({ betrag: wert, art: art.trim() || "unbekannt" });
-  }
-  const brutto = round(saetze.reduce((summe, satz) => summe + satz.brutto, 0));
-  const netto = round(saetze.reduce((summe, satz) => summe + satz.netto, 0));
-  const steuer = round(saetze.reduce((summe, satz) => summe + satz.steuer, 0));
-  const gezahlt = round(zahlungen.reduce((summe, zahlung) => summe + zahlung.betrag, 0));
-  if (zahlungen.length && Math.abs(gezahlt - brutto) > 0.02) {
-    hinweise.push(
-      `Die Zahlungen ergeben ${gezahlt.toFixed(2)}, die Steuersaetze ${brutto.toFixed(2)}.`
-    );
-  }
-  const zeitpunkt = logzeit.trim() || startzeit.trim();
-  const datum = tagAus(zeitpunkt);
-  if (zeitpunkt && !datum) hinweise.push("Der Zeitstempel des Codes liess sich nicht lesen.");
-  return {
-    kasse: kasse.trim(),
-    vorgang: vorgang.trim(),
-    zeitpunkt,
-    ...datum ? { datum } : {},
-    brutto,
-    netto,
-    steuer,
-    saetze,
-    zahlungen,
-    hinweise
-  };
 }
 
 // src/parse/receive.ts

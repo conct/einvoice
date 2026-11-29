@@ -1,6 +1,7 @@
 import { isPlausibleIban, isPlausibleVatId } from '../model/validate';
 import { round } from '../util/money';
 import type { IsoDate } from '../util/date';
+import { liesKassenbonCode } from './kassenbon';
 
 /**
  * Eine abfotografierte Papierrechnung lesen.
@@ -107,6 +108,19 @@ export interface Belegbefund {
    * Seit 5.9.0.
    */
   belegart?: 'spende';
+  /**
+   * Der Text zum Aufbewahren, wenn ein QR-Code der Kasse mitgelesen wurde:
+   * der erkannte Text und darunter der rohe Code. Wer spaeter fragt, woher ein
+   * Betrag kommt, findet die Zeichenkette, die die Kasse signiert hat. Fehlt
+   * ohne Code - dann ist der erkannte Text selbst aufzubewahren. Seit 5.10.0.
+   */
+  text?: string;
+}
+
+/** Was liesBeleg ausser dem Text noch bekommen kann. Seit 5.10.0. */
+export interface Beleglesart {
+  /** Der decodierte Inhalt eines QR-Codes auf dem Beleg, roh. */
+  code?: string;
 }
 
 /**
@@ -1691,7 +1705,90 @@ function ohneBeschriftung(
 }
 
 /** Liest einen Beleg aus dem erkannten Text. */
-export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
+export function liesBeleg(text: string, heute?: IsoDate, lesart: Beleglesart = {}): Belegbefund {
+  const befund = liesBelegtext(text, heute);
+  const roh = lesart.code?.trim();
+  if (!roh) return befund;
+  return mitKassencode(befund, text, roh);
+}
+
+/** Herkunftsangabe fuer alles, was aus dem Code stammt - beide Apps zeigen 'beleg' an. */
+const AUS_DEM_CODE = 'QR-Code der Kasse';
+
+/**
+ * DER QR-CODE DER KASSE (5.10.0, abgestimmt mit CHOOZY, 29.11.2026).
+ *
+ * Seine Zahlen hat die Kasse signiert, die im Bild hat eine Texterkennung
+ * geraten. Deshalb gewinnen Brutto, Netto, Steuer und Datum aus dem Code,
+ * mit Sicherheit 'geprueft' und der Herkunft "QR-Code der Kasse" - eine
+ * eigene Stufe bekaeme keine App angezeigt. Nachgerechnet wird der Code
+ * nicht.
+ *
+ * Die Vorgangsnummer der Sicherheitseinrichtung nur, wenn keine gedruckte
+ * Nummer gefunden wurde: Auf dem Papier, das die Kanzlei sieht, steht die
+ * Bonnummer, und das ist eine andere Zahl. Der Absender kommt aus dem Text,
+ * im Code steht keiner.
+ *
+ * Widerspricht der Text dem Code, steht es in 'hinweise' - so ein Hinweis
+ * hat am 28.11. einen Bon mit 4,34 statt 39,12 aus den Buechern gehalten.
+ */
+function mitKassencode(befund: Belegbefund, text: string, roh: string): Belegbefund {
+  const bon = liesKassenbonCode(roh);
+  if (!bon) {
+    return {
+      ...befund,
+      hinweise: [...befund.hinweise, 'Der mitgelesene QR-Code ist kein Kassen-Code nach Paragraf 146a AO - übergangen.'],
+    };
+  }
+
+  const gedruckt = befund.vorschlag.brutto;
+  const werte: Array<[Belegfeld, string]> = [
+    ['brutto', bon.brutto.toFixed(2)],
+    ['netto', bon.netto.toFixed(2)],
+    ['steuer', bon.steuer.toFixed(2)],
+    ...(bon.datum ? ([['datum', bon.datum]] as Array<[Belegfeld, string]>) : []),
+    ...(!befund.vorschlag.nummer && bon.vorgang ? ([['nummer', bon.vorgang]] as Array<[Belegfeld, string]>) : []),
+  ];
+  const ersetzt = new Set(werte.map(([feld]) => feld));
+  const funde: Belegfund[] = [
+    ...befund.funde.filter((fund) => !ersetzt.has(fund.feld)),
+    ...werte.map(([feld, wert]): Belegfund => ({ feld, wert, sicherheit: 'geprueft', beleg: AUS_DEM_CODE })),
+  ];
+
+  // Was der Text vermisste, liefert jetzt der Code - der Hinweis waere falsch.
+  const ueberholt = [
+    /^Kein Rechnungsbetrag gefunden/,
+    ...(bon.datum ? [/^Kein Rechnungsdatum gefunden/] : []),
+    ...(ersetzt.has('nummer') ? [/^Keine Rechnungsnummer gefunden/] : []),
+  ];
+  const hinweise = befund.hinweise.filter((hinweis) => !ueberholt.some((muster) => muster.test(hinweis)));
+  if (gedruckt !== undefined && Math.abs(gedruckt - bon.brutto) > 0.01) {
+    hinweise.push(
+      `Im Text stand ${gedruckt.toFixed(2).replace('.', ',')}, der QR-Code der Kasse nennt ${bon.brutto.toFixed(2).replace('.', ',')} - übernommen ist der Code. Bitte gegen den Bon prüfen.`,
+    );
+  }
+  hinweise.push(...bon.hinweise);
+
+  return {
+    ...befund,
+    funde,
+    hinweise,
+    vorschlag: {
+      ...befund.vorschlag,
+      brutto: bon.brutto,
+      netto: bon.netto,
+      steuer: bon.steuer,
+      ...(bon.datum ? { datum: bon.datum } : {}),
+      ...(ersetzt.has('nummer') ? { nummer: bon.vorgang } : {}),
+    },
+    text: `${text.trim()}
+
+${AUS_DEM_CODE}:
+${roh}`,
+  };
+}
+
+function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
   const roheZeilen = text
     .split(/\r?\n/)
     .map((zeile) => zeile.replace(/\s+/g, ' ').trim())

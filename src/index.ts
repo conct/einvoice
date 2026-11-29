@@ -85,6 +85,7 @@ export {
   liesBeleg,
   vollstaendig,
   type Belegbefund,
+  type Beleglesart,
   type Belegdaten,
   type Belegfeld,
   type Belegfund,
