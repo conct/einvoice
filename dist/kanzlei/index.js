@@ -54,6 +54,7 @@ function ausFoto(erfasst, bild, jetzt = /* @__PURE__ */ new Date()) {
     },
     hinweise,
     dateiname: bild.dateiname,
+    ...bild.belegart ? { belegart: bild.belegart } : {},
     createdAt: zeit,
     updatedAt: zeit
   };
@@ -133,7 +134,7 @@ function tageBis(ziel, ab) {
   return Math.round((b - a) / 864e5);
 }
 function zahlungsstand(eingang, stichtag = heute()) {
-  if (eingang.bezahltAm) return "bezahlt";
+  if (eingang.bezahltAm || eingang.belegart === "spende") return "bezahlt";
   const faellig = uebersicht(eingang).faellig;
   if (!faellig) return "offen";
   return faellig < stichtag ? "ueberfaellig" : "offen";
@@ -144,7 +145,7 @@ function ueberfaelligTage(eingang, stichtag = heute()) {
   return faellig ? Math.max(0, -tageBis(faellig, stichtag)) : 0;
 }
 function skontochance(eingang, stichtag = heute()) {
-  if (eingang.bezahltAm) return void 0;
+  if (eingang.bezahltAm || eingang.belegart === "spende") return void 0;
   if (eingang.quelle.art !== "erechnung") return void 0;
   const rechnung = eingang.quelle.invoice;
   const stufen = rechnung.payment?.skonto ?? [];
@@ -206,7 +207,9 @@ var SPALTEN = [
   "Bezahlt am",
   "Herkunft",
   "Datei",
-  "Hinweise"
+  "Hinweise",
+  // Seit 5.9.0: "Rechnung" oder "Spende" - als letzte Spalte, damit nichts verrutscht.
+  "Belegart"
 ];
 function liste(stuecke, lieferanten) {
   const zeilen = [SPALTEN.join(";")];
@@ -236,7 +239,8 @@ function liste(stuecke, lieferanten) {
           quelle.art === "foto" ? `${VORLAGE[quelle.vorlage ?? "foto"]}, ${quelle.sicherheit ?? `${Math.round(quelle.zuversicht)} % erkannt`}` : "E-Rechnung"
         ),
         feld(stueck.name),
-        feld(eingang.hinweise.join(" | "))
+        feld(eingang.hinweise.join(" | ")),
+        feld(eingang.belegart === "spende" ? "Spende" : "Rechnung")
       ].join(";")
     );
   }
@@ -272,6 +276,14 @@ function liesmich(plan, erzeugtAm, zeitraum = {}, werkzeug = "Rechnungswerk") {
     "",
     "Kontiert ist nichts."
   ];
+  if ([...plan.stuecke.map((stueck) => stueck.eingang), ...plan.ohneOriginal].some((e) => e.belegart === "spende")) {
+    zeilen.push(
+      "",
+      'Belege mit der Belegart "Spende" sind Zuwendungsbestaetigungen, keine',
+      "Rechnungen. Sie tragen keine Umsatzsteuer und sind nicht als",
+      "Betriebsausgabe eingeordnet - wohin sie gehoeren, entscheidet die Kanzlei."
+    );
+  }
   if (plan.ohneOriginal.length > 0) {
     zeilen.push(
       "",

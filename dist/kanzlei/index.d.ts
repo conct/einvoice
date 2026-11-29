@@ -1,5 +1,5 @@
 import { a as Invoice, P as Party } from '../invoice-Diu1WYJB.js';
-import { D as DeclaredTotals, d as InvoiceSyntax, h as SourceKind, a as Belegdaten, R as ReceivedInvoice, I as IsoDate, f as Skontostufe } from '../receive-DCUL5hix.js';
+import { D as DeclaredTotals, d as InvoiceSyntax, h as SourceKind, a as Belegdaten, R as ReceivedInvoice, I as IsoDate, f as Skontostufe } from '../receive-DNJf0qcC.js';
 import 'zod';
 
 /**
@@ -102,6 +102,14 @@ interface Eingangsrechnung {
     lieferantId?: string;
     /** Wann bezahlt wurde, ISO-Datum. Setzt der Nutzer. */
     bezahltAm?: string;
+    /**
+     * 'spende': eine Zuwendungsbestaetigung statt einer Rechnung. Sie ist nie
+     * offen (die Quittung bestaetigt den Eingang des Geldes), traegt keine
+     * Umsatzsteuer und darf nie als Einkauf gebucht werden - wohin sie
+     * steuerlich gehoert, entscheidet die Kanzlei. Fehlt: eine Rechnung.
+     * Seit 5.9.0.
+     */
+    belegart?: 'spende';
     notiz?: string;
     createdAt: string;
     updatedAt: string;
@@ -194,6 +202,8 @@ declare function ausFoto(erfasst: Erfassung, bild: {
     sicherheit?: string;
     /** Wovon abgelesen, siehe `Quelle.vorlage`. Fehlt es: ein Foto. */
     vorlage?: 'foto' | 'pdf' | 'datensatz';
+    /** Eine Zuwendungsbestaetigung, siehe `Eingangsrechnung.belegart`. */
+    belegart?: 'spende';
 }, jetzt?: Date): Omit<Eingangsrechnung, 'id' | 'anlage' | 'lieferantId' | 'bezahltAm' | 'notiz'>;
 /**
  * Was der Nutzer wissen muss, in Worten.

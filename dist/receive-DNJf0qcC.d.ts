@@ -295,7 +295,22 @@ interface Belegbefund {
      * wurde - die fehlenden Felder traegt der Nutzer nach.
      */
     vorschlag: Partial<Belegdaten>;
+    /**
+     * 'spende': eine Zuwendungsbestaetigung (Spendenquittung) - keine
+     * Rechnung, keine Umsatzsteuer, nie als Einkauf zu buchen. Fehlt: Rechnung.
+     * Seit 5.9.0.
+     */
+    belegart?: 'spende';
 }
+/**
+ * Ist der Text eine Zuwendungsbestaetigung?
+ *
+ * Das amtliche Muster traegt "Bestaetigung ueber Geldzuwendungen" und nennt
+ * "steuerbeguenstigte Zwecke" bzw. Paragraf 10b EStG; umgangssprachlich heisst
+ * sie Spendenquittung. Eines der Merkmale genuegt - auf einer Rechnung steht
+ * keines davon.
+ */
+declare function istZuwendungsbestaetigung(text: string): boolean;
 /**
  * Eine Zahl aus einem Textstueck.
  *
@@ -368,4 +383,4 @@ declare function readEInvoice(bytes: Uint8Array, filename?: string): Promise<Rec
 /** Formaterkennung anhand der ersten Bytes, nicht anhand der Dateiendung. */
 declare function detectKind(bytes: Uint8Array): SourceKind;
 
-export { skontobetrag as A, type Belegbefund as B, skontofrist as C, type DeclaredTotals as D, type ExtractedAttachment as E, skontosatz as F, skontozeile as G, toCiiDate as H, type IsoDate as I, validateInvoice as J, vollstaendig as K, zahlungsbedingungen as L, type ParsedInvoice as P, type ReceivedInvoice as R, type Severity as S, type ValidationIssue as V, type Belegdaten as a, type Belegfeld as b, type Belegfund as c, type InvoiceSyntax as d, type Sicherheit as e, type Skontostufe as f, SkontostufeSchema as g, type SourceKind as h, type ValidationResult as i, addDays as j, betragAmZeilenende as k, betragAus as l, datumAus as m, detectKind as n, extractAttachments as o, extractInvoiceXml as p, formatDate as q, isIsoDate as r, isPlausibleIban as s, isPlausibleLeitwegId as t, isPlausibleVatId as u, istKassenbon as v, liesBeleg as w, liesZahlungsbedingungen as x, parseInvoiceXml as y, readEInvoice as z };
+export { readEInvoice as A, type Belegbefund as B, skontobetrag as C, type DeclaredTotals as D, type ExtractedAttachment as E, skontofrist as F, skontosatz as G, skontozeile as H, type IsoDate as I, toCiiDate as J, validateInvoice as K, vollstaendig as L, zahlungsbedingungen as M, type ParsedInvoice as P, type ReceivedInvoice as R, type Severity as S, type ValidationIssue as V, type Belegdaten as a, type Belegfeld as b, type Belegfund as c, type InvoiceSyntax as d, type Sicherheit as e, type Skontostufe as f, SkontostufeSchema as g, type SourceKind as h, type ValidationResult as i, addDays as j, betragAmZeilenende as k, betragAus as l, datumAus as m, detectKind as n, extractAttachments as o, extractInvoiceXml as p, formatDate as q, isIsoDate as r, isPlausibleIban as s, isPlausibleLeitwegId as t, isPlausibleVatId as u, istKassenbon as v, istZuwendungsbestaetigung as w, liesBeleg as x, liesZahlungsbedingungen as y, parseInvoiceXml as z };

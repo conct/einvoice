@@ -101,6 +101,26 @@ export interface Belegbefund {
    * wurde - die fehlenden Felder traegt der Nutzer nach.
    */
   vorschlag: Partial<Belegdaten>;
+  /**
+   * 'spende': eine Zuwendungsbestaetigung (Spendenquittung) - keine
+   * Rechnung, keine Umsatzsteuer, nie als Einkauf zu buchen. Fehlt: Rechnung.
+   * Seit 5.9.0.
+   */
+  belegart?: 'spende';
+}
+
+/**
+ * Ist der Text eine Zuwendungsbestaetigung?
+ *
+ * Das amtliche Muster traegt "Bestaetigung ueber Geldzuwendungen" und nennt
+ * "steuerbeguenstigte Zwecke" bzw. Paragraf 10b EStG; umgangssprachlich heisst
+ * sie Spendenquittung. Eines der Merkmale genuegt - auf einer Rechnung steht
+ * keines davon.
+ */
+export function istZuwendungsbestaetigung(text: string): boolean {
+  return /zuwendungsbest(?:ä|ae)tigung|best(?:ä|ae)tigung (?:ü|ue)ber (?:geld|sach)zuwendung|spendenquittung|spendenbescheinigung|spendenbest(?:ä|ae)tigung|§\s*10b|steuerbeg(?:ü|ue)nstigte(?:n)? zwecke/i.test(
+    text,
+  );
 }
 
 /** Waehrungszeichen, die auf deutschen Belegen vorkommen. */
@@ -1729,7 +1749,40 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
    * liest, schlaegt auf einem Bon alles, was die Rechnungsheuristik darunter
    * findet. Auf einer Rechnung laeuft er gar nicht erst an.
    */
-  const istBon = istKassenbon(zeilen);
+  /*
+   * EINE SPENDENQUITTUNG (29.11.2026, Wunsch des Betreibers): Betrag hinter
+   * "Betrag der Zuwendung", Datum hinter "Tag der Zuwendung", der Verein
+   * hinter "Aussteller". Im amtlichen Muster stehen die Werte UNTER ihren
+   * Beschriftungen - gesucht wird bis vier Zeilen tiefer.
+   */
+  const spende = istZuwendungsbestaetigung(zeilen.join('\n'));
+  if (spende) {
+    const nach = (beschriftung: RegExp, muster: RegExp) => {
+      const stelle = zeilen.findIndex((zeile) => beschriftung.test(zeile));
+      if (stelle === -1) return undefined;
+      for (const zeile of zeilen.slice(stelle, stelle + 5)) {
+        const treffer = zeile.replace(beschriftung, ' ').match(muster);
+        if (treffer) return { wert: treffer[0], zeile };
+      }
+      return undefined;
+    };
+    const betrag = nach(/betrag der zuwendung/i, /\d{1,3}(?:\.\d{3})*,\d{2}/);
+    const summe = betrag ? betragAus(betrag.wert) : undefined;
+    if (betrag && summe !== undefined && summe > 0) nimm('brutto', summe.toFixed(2), 'muster', betrag.zeile);
+    const tag = nach(/tag der zuwendung/i, /\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}/);
+    const iso = tag ? datumAus(tag.wert) : undefined;
+    if (tag && iso) nimm('datum', iso, 'muster', tag.zeile);
+    const stelle = zeilen.findIndex((zeile) => /aussteller/i.test(zeile));
+    const verein =
+      stelle === -1
+        ? undefined
+        : zeilen
+            .slice(stelle + 1, stelle + 4)
+            .find((zeile) => /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/^\s*\d/.test(zeile) && !/[(:]/.test(zeile));
+    if (verein) nimm('absender', verein.trim(), 'muster', verein);
+  }
+
+  const istBon = !spende && istKassenbon(zeilen);
   const bonAbgeleitet = istBon ? liesKassenbon(zeilen, nimm, hinweise) : false;
 
   /*
@@ -2001,8 +2054,12 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
     }
   }
 
+  if (spende) {
+    hinweise.push('Als Spendenquittung erkannt: wird als Spende gefuehrt, nicht als Einkauf gebucht.');
+  }
   if (!brutto) hinweise.push('Kein Rechnungsbetrag gefunden.');
-  if (!wert('nummer')) hinweise.push('Keine Rechnungsnummer gefunden.');
+  // Eine Zuwendungsbestaetigung hat keine Rechnungsnummer - kein Mangel.
+  if (!wert('nummer') && !spende) hinweise.push('Keine Rechnungsnummer gefunden.');
   if (!datum) hinweise.push('Kein Rechnungsdatum gefunden.');
 
   const faellig = wert('faellig');
@@ -2027,7 +2084,7 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
     ...(wert('steuernummer') ? { steuernummer: wert('steuernummer') } : {}),
   };
 
-  return { funde, hinweise, vorschlag };
+  return { funde, hinweise, vorschlag, ...(spende ? { belegart: 'spende' as const } : {}) };
 }
 
 /**

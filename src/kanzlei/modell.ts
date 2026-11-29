@@ -109,6 +109,14 @@ export interface Eingangsrechnung {
   lieferantId?: string;
   /** Wann bezahlt wurde, ISO-Datum. Setzt der Nutzer. */
   bezahltAm?: string;
+  /**
+   * 'spende': eine Zuwendungsbestaetigung statt einer Rechnung. Sie ist nie
+   * offen (die Quittung bestaetigt den Eingang des Geldes), traegt keine
+   * Umsatzsteuer und darf nie als Einkauf gebucht werden - wohin sie
+   * steuerlich gehoert, entscheidet die Kanzlei. Fehlt: eine Rechnung.
+   * Seit 5.9.0.
+   */
+  belegart?: 'spende';
   notiz?: string;
   createdAt: string;
   updatedAt: string;
@@ -234,6 +242,8 @@ export function ausFoto(
     sicherheit?: string;
     /** Wovon abgelesen, siehe `Quelle.vorlage`. Fehlt es: ein Foto. */
     vorlage?: 'foto' | 'pdf' | 'datensatz';
+    /** Eine Zuwendungsbestaetigung, siehe `Eingangsrechnung.belegart`. */
+    belegart?: 'spende';
   },
   jetzt = new Date(),
 ): Omit<Eingangsrechnung, 'id' | 'anlage' | 'lieferantId' | 'bezahltAm' | 'notiz'> {
@@ -266,6 +276,7 @@ export function ausFoto(
     },
     hinweise,
     dateiname: bild.dateiname,
+    ...(bild.belegart ? { belegart: bild.belegart } : {}),
     createdAt: zeit,
     updatedAt: zeit,
   };

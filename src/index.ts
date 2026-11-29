@@ -81,6 +81,7 @@ export {
   betragAus,
   datumAus,
   istKassenbon,
+  istZuwendungsbestaetigung,
   liesBeleg,
   vollstaendig,
   type Belegbefund,

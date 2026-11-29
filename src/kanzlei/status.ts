@@ -52,7 +52,8 @@ export function tageBis(ziel: string, ab: string): number {
 
 /** Der Stand einer einzelnen Rechnung - fuer E-Rechnung und Foto gleich. */
 export function zahlungsstand(eingang: Eingangsrechnung, stichtag = heute()): Zahlungsstand {
-  if (eingang.bezahltAm) return 'bezahlt';
+  // Eine Spendenquittung bestaetigt, dass das Geld schon da ist.
+  if (eingang.bezahltAm || eingang.belegart === 'spende') return 'bezahlt';
   const faellig = uebersicht(eingang).faellig;
   if (!faellig) return 'offen';
   // Lexikalischer Vergleich: ISO-Datumsangaben sind dafuer gebaut.
@@ -95,7 +96,7 @@ export function skontochance(
   eingang: Eingangsrechnung,
   stichtag = heute(),
 ): Skontochance | undefined {
-  if (eingang.bezahltAm) return undefined;
+  if (eingang.bezahltAm || eingang.belegart === 'spende') return undefined;
   /*
    * Nur bei einer E-Rechnung. Auf einem Foto steht Skonto irgendwo im
    * Fliesstext, in jeder Rechnung anders formuliert - daraus eine Frist und

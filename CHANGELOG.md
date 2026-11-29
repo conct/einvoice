@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.11
+npm install git+https://github.com/conct/einvoice.git#v5.9.0
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,24 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.9.0 – 29.11.2026 · Belegart Spende
+
+Eine Spendenquittung (Zuwendungsbestätigung) ist keine Rechnung: keine
+Umsatzsteuer, nie offen, nie als Einkauf zu buchen. Wunsch des Betreibers
+von Rechnungswerk.
+
+- `istZuwendungsbestaetigung(text)`: erkennt das amtliche Muster
+  („Bestätigung über Geldzuwendungen“, § 10b, „steuerbegünstigte Zwecke“)
+  und die Wörter Spendenquittung/-bescheinigung.
+- `liesBeleg` liefert dann `belegart: 'spende'`, liest Betrag und Tag der
+  Zuwendung unter ihren Beschriftungen und den Verein hinter „Aussteller“.
+  Netto und Steuer bleiben leer; „Keine Rechnungsnummer“ entfällt.
+- `Eingangsrechnung.belegart?: 'spende'`, durchgereicht von `ausFoto`.
+  `zahlungsstand` meldet eine Spende als bezahlt, Skonto gibt es keines.
+- **Bricht (sichtbar):** `rechnungen.csv` im Kanzlei-Paket hat eine neue
+  letzte Spalte „Belegart“ (Rechnung/Spende). Das Liesmich erklärt sie,
+  sobald eine Spende im Paket liegt.
 
 ## v5.8.11 – 29.11.2026 · Steuertabelle ohne Brutto-Spalte
 

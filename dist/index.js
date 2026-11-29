@@ -4815,6 +4815,11 @@ function ciiDate(value) {
 }
 
 // src/parse/beleg.ts
+function istZuwendungsbestaetigung(text2) {
+  return /zuwendungsbest(?:ä|ae)tigung|best(?:ä|ae)tigung (?:ü|ue)ber (?:geld|sach)zuwendung|spendenquittung|spendenbescheinigung|spendenbest(?:ä|ae)tigung|§\s*10b|steuerbeg(?:ü|ue)nstigte(?:n)? zwecke/i.test(
+    text2
+  );
+}
 var WAEHRUNGEN = [
   [/€|\bEUR\b|\bEuro\b/i, "EUR"],
   [/\bCHF\b|\bSFr\.?/i, "CHF"],
@@ -5684,7 +5689,28 @@ function liesBeleg(text2, heute) {
     if (funde.some((fund) => fund.feld === feld)) return;
     funde.push({ feld, wert: wert2, sicherheit, beleg });
   };
-  const istBon = istKassenbon(zeilen);
+  const spende = istZuwendungsbestaetigung(zeilen.join("\n"));
+  if (spende) {
+    const nach = (beschriftung, muster) => {
+      const stelle2 = zeilen.findIndex((zeile) => beschriftung.test(zeile));
+      if (stelle2 === -1) return void 0;
+      for (const zeile of zeilen.slice(stelle2, stelle2 + 5)) {
+        const treffer = zeile.replace(beschriftung, " ").match(muster);
+        if (treffer) return { wert: treffer[0], zeile };
+      }
+      return void 0;
+    };
+    const betrag = nach(/betrag der zuwendung/i, /\d{1,3}(?:\.\d{3})*,\d{2}/);
+    const summe = betrag ? betragAus(betrag.wert) : void 0;
+    if (betrag && summe !== void 0 && summe > 0) nimm("brutto", summe.toFixed(2), "muster", betrag.zeile);
+    const tag = nach(/tag der zuwendung/i, /\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}/);
+    const iso = tag ? datumAus(tag.wert) : void 0;
+    if (tag && iso) nimm("datum", iso, "muster", tag.zeile);
+    const stelle = zeilen.findIndex((zeile) => /aussteller/i.test(zeile));
+    const verein = stelle === -1 ? void 0 : zeilen.slice(stelle + 1, stelle + 4).find((zeile) => /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/^\s*\d/.test(zeile) && !/[(:]/.test(zeile));
+    if (verein) nimm("absender", verein.trim(), "muster", verein);
+  }
+  const istBon = !spende && istKassenbon(zeilen);
   const bonAbgeleitet = istBon ? liesKassenbon(zeilen, nimm, hinweise) : false;
   for (const zeile of zeilen) {
     if (/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) && !FAELLIGZEILE.test(zeile)) {
@@ -5818,8 +5844,11 @@ function liesBeleg(text2, heute) {
       );
     }
   }
+  if (spende) {
+    hinweise.push("Als Spendenquittung erkannt: wird als Spende gefuehrt, nicht als Einkauf gebucht.");
+  }
   if (!brutto) hinweise.push("Kein Rechnungsbetrag gefunden.");
-  if (!wert("nummer")) hinweise.push("Keine Rechnungsnummer gefunden.");
+  if (!wert("nummer") && !spende) hinweise.push("Keine Rechnungsnummer gefunden.");
   if (!datum) hinweise.push("Kein Rechnungsdatum gefunden.");
   const faellig = wert("faellig");
   if (faellig && datum && faellig < datum) {
@@ -5841,7 +5870,7 @@ function liesBeleg(text2, heute) {
     ...wert("ustId") ? { ustId: wert("ustId") } : {},
     ...wert("steuernummer") ? { steuernummer: wert("steuernummer") } : {}
   };
-  return { funde, hinweise, vorschlag };
+  return { funde, hinweise, vorschlag, ...spende ? { belegart: "spende" } : {} };
 }
 function vollstaendig(erfassung) {
   return Boolean(
@@ -6171,6 +6200,7 @@ export {
   istKassenbonCode,
   istKleinunternehmerRechnung,
   istPng,
+  istZuwendungsbestaetigung,
   kennzahlenrahmen,
   laufbreite,
   leseInhalt,

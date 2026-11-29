@@ -114,6 +114,8 @@ const SPALTEN = [
   'Herkunft',
   'Datei',
   'Hinweise',
+  // Seit 5.9.0: "Rechnung" oder "Spende" - als letzte Spalte, damit nichts verrutscht.
+  'Belegart',
 ];
 
 /**
@@ -162,6 +164,7 @@ export function liste(
         ),
         feld(stueck.name),
         feld(eingang.hinweise.join(' | ')),
+        feld(eingang.belegart === 'spende' ? 'Spende' : 'Rechnung'),
       ].join(';'),
     );
   }
@@ -220,6 +223,15 @@ export function liesmich(
     '',
     'Kontiert ist nichts.',
   ];
+
+  if ([...plan.stuecke.map((stueck) => stueck.eingang), ...plan.ohneOriginal].some((e) => e.belegart === 'spende')) {
+    zeilen.push(
+      '',
+      'Belege mit der Belegart "Spende" sind Zuwendungsbestaetigungen, keine',
+      'Rechnungen. Sie tragen keine Umsatzsteuer und sind nicht als',
+      'Betriebsausgabe eingeordnet - wohin sie gehoeren, entscheidet die Kanzlei.',
+    );
+  }
 
   if (plan.ohneOriginal.length > 0) {
     zeilen.push(
