@@ -5696,11 +5696,11 @@ function liesBeleg(text2, heute) {
       if (stelle2 === -1) return void 0;
       for (const zeile of zeilen.slice(stelle2, stelle2 + 5)) {
         const treffer = zeile.replace(beschriftung, " ").match(muster);
-        if (treffer) return { wert: treffer[0], zeile };
+        if (treffer) return { wert: treffer[1] ?? treffer[0], zeile };
       }
       return void 0;
     };
-    const betrag = nach(/betrag der zuwendung/i, /\d{1,3}(?:\.\d{3})*,\d{2}/);
+    const betrag = nach(/betrag der zuwendung/i, /(?:^|\s)(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)(?![\d.,/%])/);
     const summe = betrag ? betragAus(betrag.wert) : void 0;
     if (betrag && summe !== void 0 && summe > 0) nimm("brutto", summe.toFixed(2), "muster", betrag.zeile);
     const tag = nach(/tag der zuwendung/i, /\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}/);

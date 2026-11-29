@@ -204,7 +204,9 @@ declare function ausFoto(erfasst: Erfassung, bild: {
     vorlage?: 'foto' | 'pdf' | 'datensatz';
     /** Eine Zuwendungsbestaetigung, siehe `Eingangsrechnung.belegart`. */
     belegart?: 'spende';
-}, jetzt?: Date): Omit<Eingangsrechnung, 'id' | 'anlage' | 'lieferantId' | 'bezahltAm' | 'notiz'>;
+}, jetzt?: Date): Omit<Eingangsrechnung, 'id' | 'anlage' | 'lieferantId' | 'bezahltAm' | 'notiz'> & {
+    bezahltAm?: string;
+};
 /**
  * Was der Nutzer wissen muss, in Worten.
  *

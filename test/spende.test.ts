@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { istZuwendungsbestaetigung, liesBeleg } from '../src/parse/beleg';
 import { ausFoto } from '../src/kanzlei/modell';
 import { zahlungsstand } from '../src/kanzlei/status';
@@ -69,6 +70,38 @@ describe('Eine Spendenquittung', () => {
     expect(csv[1]?.endsWith(';Spende')).toBe(true);
     const text = liesmich({ stuecke, ohneOriginal: [], liste: '' } as never, '2026-11-29');
     expect(text).toMatch(/Zuwendungsbestaetigungen/);
+  });
+});
+
+/*
+ * Echte Quittung (Foerderverein der Feuerwehr, CHOOZY, 29.11.2026; Personen
+ * geschwaerzt). Der Betrag steht als "50 fuenfzig" - ohne Nachkommastellen,
+ * bis 5.9.0 blieb er leer. Ausgestellt am 31.08., gespendet am 17.08.
+ */
+describe('Die Feuerwehr-Quittung', () => {
+  const text = (JSON.parse(readFileSync(new URL('./spende-feuerwehr.json', import.meta.url), 'utf8')) as string[]).join('\n');
+  const befund = liesBeleg(text, '2026-11-29');
+
+  it('liest die ganze Zahl als Betrag, den Tag der Zuwendung und den Verein', () => {
+    expect(befund.belegart).toBe('spende');
+    expect(befund.vorschlag).toMatchObject({
+      brutto: 50,
+      datum: '2026-08-17',
+      absender: 'Förderverein der Freiwiligen Feuerwehr Dürrröhrsdorf-Dittersbach e.V.',
+    });
+  });
+
+  it('nimmt den Tag der Zuwendung als Zahltag', () => {
+    const e = ausFoto(
+      { absender: 'Förderverein', datum: '2026-08-17', brutto: 50 } as never,
+      { dateiname: 'q.jpg', zuversicht: 90, text, belegart: 'spende' },
+    );
+    expect(e.bezahltAm).toBe('2026-08-17');
+  });
+
+  it('nimmt kein Datum und keine Steuernummer als Betrag', () => {
+    const ohne = liesBeleg(text.replace('50 fünfzig', 'fünfzig 17.08.2026'), '2026-11-29');
+    expect(ohne.vorschlag.brutto).toBeUndefined();
   });
 });
 

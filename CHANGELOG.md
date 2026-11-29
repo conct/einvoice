@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.9.0
+npm install git+https://github.com/conct/einvoice.git#v5.9.1
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,18 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.9.1 – 29.11.2026 · Spende: ganze Beträge, Zahltag
+
+Gemessen an einer echten Quittung (Förderverein der Feuerwehr, Rohtext von
+CHOOZY):
+
+- Der Betrag der Zuwendung gilt auch ohne Nachkommastellen („50 fünfzig“):
+  Man spendet 50, nicht 50,00. Nur unter dieser Beschriftung, und die Zahl muss
+  allein stehen. Ein Datum zählt nicht.
+- `ausFoto` setzt bei `belegart: 'spende'` `bezahltAm` auf den Tag der
+  Zuwendung. Für die EÜR zählt der Abfluss (§ 11 EStG), nicht das
+  Ausstellungsdatum.
 
 ## v5.9.0 – 29.11.2026 · Belegart Spende
 

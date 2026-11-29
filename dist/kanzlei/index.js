@@ -55,6 +55,12 @@ function ausFoto(erfasst, bild, jetzt = /* @__PURE__ */ new Date()) {
     hinweise,
     dateiname: bild.dateiname,
     ...bild.belegart ? { belegart: bild.belegart } : {},
+    /*
+     * Seit 5.9.1: Bei einer Spende ist der Tag der Zuwendung der Tag, an dem
+     * das Geld floss - fuer die EUeR zaehlt er (Paragraf 11 EStG), nicht das
+     * Ausstellungsdatum der Bestaetigung. Angeregt von CHOOZY, 29.11.2026.
+     */
+    ...bild.belegart === "spende" && erfasst.datum ? { bezahltAm: erfasst.datum } : {},
     createdAt: zeit,
     updatedAt: zeit
   };

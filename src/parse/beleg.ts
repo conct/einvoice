@@ -1762,11 +1762,18 @@ export function liesBeleg(text: string, heute?: IsoDate): Belegbefund {
       if (stelle === -1) return undefined;
       for (const zeile of zeilen.slice(stelle, stelle + 5)) {
         const treffer = zeile.replace(beschriftung, ' ').match(muster);
-        if (treffer) return { wert: treffer[0], zeile };
+        if (treffer) return { wert: treffer[1] ?? treffer[0], zeile };
       }
       return undefined;
     };
-    const betrag = nach(/betrag der zuwendung/i, /\d{1,3}(?:\.\d{3})*,\d{2}/);
+    /*
+     * Seit 5.9.1 auch ohne Nachkommastellen (CHOOZY, 29.11.2026: "50
+     * fuenfzig"): Man spendet 50, nicht 50,00. Die Regel "eine ganze Zahl ist
+     * nie ein Rechnungsbetrag" schuetzt vor Steuernummern in irgendeiner
+     * Zeile - hier steht die Zahl unter der einzigen Beschriftung, die einen
+     * Betrag meint. Allein stehen muss sie trotzdem, ein Datum zaehlt nicht.
+     */
+    const betrag = nach(/betrag der zuwendung/i, /(?:^|\s)(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)(?![\d.,/%])/);
     const summe = betrag ? betragAus(betrag.wert) : undefined;
     if (betrag && summe !== undefined && summe > 0) nimm('brutto', summe.toFixed(2), 'muster', betrag.zeile);
     const tag = nach(/tag der zuwendung/i, /\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}/);

@@ -246,7 +246,7 @@ export function ausFoto(
     belegart?: 'spende';
   },
   jetzt = new Date(),
-): Omit<Eingangsrechnung, 'id' | 'anlage' | 'lieferantId' | 'bezahltAm' | 'notiz'> {
+): Omit<Eingangsrechnung, 'id' | 'anlage' | 'lieferantId' | 'bezahltAm' | 'notiz'> & { bezahltAm?: string } {
   const zeit = jetzt.toISOString();
   const hinweise: string[] = [];
 
@@ -277,6 +277,12 @@ export function ausFoto(
     hinweise,
     dateiname: bild.dateiname,
     ...(bild.belegart ? { belegart: bild.belegart } : {}),
+    /*
+     * Seit 5.9.1: Bei einer Spende ist der Tag der Zuwendung der Tag, an dem
+     * das Geld floss - fuer die EUeR zaehlt er (Paragraf 11 EStG), nicht das
+     * Ausstellungsdatum der Bestaetigung. Angeregt von CHOOZY, 29.11.2026.
+     */
+    ...(bild.belegart === 'spende' && erfasst.datum ? { bezahltAm: erfasst.datum } : {}),
     createdAt: zeit,
     updatedAt: zeit,
   };
