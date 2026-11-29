@@ -66,3 +66,22 @@ describe('Derselbe Bon ohne Betrag an den Saetzen', () => {
     expect(v).toMatchObject({ brutto: 44.88, netto: 40.67, steuer: 4.21, datum: '2026-09-02' });
   });
 });
+
+/*
+ * E-Center Pirna, 30.10.2026 (CHOOZY, 29.11.2026): Die Tabelle nennt je Satz
+ * nur Netto und Steuer, kein Brutto. Satz C 0 % ist ein Telekom-Guthaben
+ * ueber 15,00. 13,71 + 2,61 + 15,00 = 31,32, dreimal gedruckt.
+ */
+describe('Eine Steuertabelle ohne Brutto-Spalte', () => {
+  const text = (JSON.parse(readFileSync(new URL('./ecenter-ohne-brutto.json', import.meta.url), 'utf8')) as string[]).join('\n');
+
+  it('kommt ueber Netto, Steuer und den 0-%-Rest auf die Summe', () => {
+    const v = liesBeleg(text, '2026-11-29').vorschlag;
+    expect(v).toMatchObject({ brutto: 31.32, netto: 28.71, steuer: 2.61, nummer: '6743', datum: '2026-10-30' });
+  });
+
+  it('ergaenzt keinen Rest, wenn die Tabelle keinen 0-%-Satz nennt', () => {
+    const v = liesBeleg(text.replace('MwSt\nC 0%', 'MwSt'), '2026-11-29').vorschlag;
+    expect(v.brutto).toBeUndefined();
+  });
+});

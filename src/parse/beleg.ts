@@ -1196,6 +1196,45 @@ function liesKassenbon(
       }
     }
 
+    /*
+     * NETTO UND STEUER OHNE BRUTTO-SPALTE: Das E-Center druckt je Satz nur
+     * Netto und Steuer ("13,71" / "2,61"), kein Brutto (CHOOZY, 29.11.2026).
+     * Paare, deren Steuer auf den Cent 7 % oder 19 % des Netto ist, plus -
+     * wenn die Tabelle einen 0-%-Satz nennt - eine gedruckte Restzahl (das
+     * Telekom-Guthaben, 15,00), muessen genau die mehrfach gedruckte Summe
+     * ergeben (31,32). Sonst nichts.
+     */
+    if (!gefunden('brutto')) {
+      const ziel = mehrfachGedruckt();
+      if (ziel !== undefined) {
+        const paare = new Map<string, { netto: number; steuer: number }>();
+        for (const n of gedruckt) {
+          for (const s of gedruckt) {
+            if (s >= n || ![7, 19].some((satz) => Math.abs(round((n * satz) / 100) - s) <= 0.01)) continue;
+            paare.set(`${n}|${s}`, { netto: n, steuer: s });
+          }
+        }
+        const werte = [...paare.values()];
+        const netto = round(werte.reduce((zwischen, p) => zwischen + p.netto, 0));
+        const steuer = round(werte.reduce((zwischen, p) => zwischen + p.steuer, 0));
+        const rest = round(ziel - netto - steuer);
+        const nullSatz = roh.some((eintrag) => eintrag.satz === 0);
+        const passt = Math.abs(rest) <= 0.02 || (nullSatz && rest > 0 && gedruckt.has(rest));
+        if (werte.length && passt) {
+          const gesamtNetto = Math.abs(rest) <= 0.02 ? netto : round(netto + rest);
+          const beleg = werte.map((p) => `${p.netto.toFixed(2)} + ${p.steuer.toFixed(2)}`.replace(/\./g, ',')).join('; ');
+          nimm('brutto', ziel.toFixed(2), 'muster', beleg);
+          nimm('netto', gesamtNetto.toFixed(2), 'muster', beleg);
+          nimm('steuer', steuer.toFixed(2), 'muster', beleg);
+          abgeleitet = true;
+          hinweise.push(
+            `Betrag aus Netto und Steuer der Steuertabelle (${beleg}${Math.abs(rest) > 0.02 ? `, dazu ${rest.toFixed(2).replace('.', ',')} zu 0 %` : ''}) = ${ziel.toFixed(2).replace('.', ',')}.`
+            + ' Bitte mit dem Bon vergleichen.',
+          );
+        }
+      }
+    }
+
     if (!gefunden('brutto')) abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
   }
 

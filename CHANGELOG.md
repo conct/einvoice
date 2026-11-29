@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.10
+npm install git+https://github.com/conct/einvoice.git#v5.8.11
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,18 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.11 – 29.11.2026 · Steuertabelle ohne Brutto-Spalte
+
+Gemessen an einem E-Center-Bon (Edeka, Rohtext von CHOOZY): Die Tabelle nennt
+je Satz nur Netto und Steuer, kein Brutto; Satz C zu 0 % ist ein
+Telekom-Guthaben.
+
+- Findet die Tabelle keinen Betrag, sucht der Leser Paare Netto/Steuer, deren
+  Steuer auf den Cent 7 % oder 19 % des Netto ist. Ihre Summe muss genau die
+  mehrfach gedruckte Summe ergeben, wenn die Tabelle einen 0-%-Satz nennt,
+  zusammen mit einer gedruckten Restzahl (13,71 + 2,61 + 15,00 = 31,32).
+  Sonst bleibt der Betrag leer.
 
 ## v5.8.10 – 29.11.2026 · „Netto O“
 
