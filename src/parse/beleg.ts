@@ -1258,8 +1258,9 @@ function liesKassenbon(
       !rein.includes(':') &&
       ziffern <= rein.length / 4 &&
       !STRASSE.test(rein) &&
-      // "Netto" allein ist der Laden (Netto Marken-Discount), keine Spaltenueberschrift.
-      (!BONKOPF.test(rein) || /^Netto(?:\s+Marken-?\s?Discount)?$/.test(rein))
+      // "Netto" allein ist der Laden (Netto Marken-Discount), keine Spaltenueberschrift -
+      // auch mit kurzem Lesefehler-Anhang ("Netto O", CHOOZY, 29.11.2026).
+      (!BONKOPF.test(rein) || /^Netto(?:\s+Marken-?\s?Discount|\s+\S{1,2})?$/.test(rein))
     );
   };
 
@@ -1346,7 +1347,9 @@ function liesKassenbon(
         darunter[0];
 
       if (name) {
-        nimm('absender', heilerName(name, name), 'muster', name);
+        // Der Lesefehler-Anhang faellt weg: "Netto O" wird "Netto".
+        const sauber = name.replace(/^(Netto)\s+\S{1,2}$/, '$1');
+        nimm('absender', heilerName(sauber, name), 'muster', name);
       } else {
         nimm('absender', heilerName(adresse, adresse), 'muster', adresse);
       }

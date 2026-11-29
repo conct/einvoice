@@ -5445,8 +5445,9 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     const ziffern = (rein.match(/\d/g) ?? []).length;
     return rein.length >= 3 && rein.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(rein) && !/^\d/.test(rein) && // "*000005 Diesel", "#A" - Posten und Kennzeichen, kein Name.
     !/^[*#•+=~]/.test(rein) && !/\d{4}/.test(rein) && // Ein Preis macht eine Zeile zum Posten: "MINI ROMANA 0,99".
-    !/\d,\d{2}\b/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && // "Netto" allein ist der Laden (Netto Marken-Discount), keine Spaltenueberschrift.
-    (!BONKOPF.test(rein) || /^Netto(?:\s+Marken-?\s?Discount)?$/.test(rein));
+    !/\d,\d{2}\b/.test(rein) && !rein.includes(":") && ziffern <= rein.length / 4 && !STRASSE.test(rein) && // "Netto" allein ist der Laden (Netto Marken-Discount), keine Spaltenueberschrift -
+    // auch mit kurzem Lesefehler-Anhang ("Netto O", CHOOZY, 29.11.2026).
+    (!BONKOPF.test(rein) || /^Netto(?:\s+Marken-?\s?Discount|\s+\S{1,2})?$/.test(rein));
   };
   const adresse = zeilen.slice(0, 12).find((zeile) => STRASSE.test(zeile)) ?? zeilen.find((zeile) => STRASSE.test(zeile));
   if (adresse) {
@@ -5471,7 +5472,8 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       const direkt = zeilen[stelle - 1];
       const name = darueber.find(versal) ?? (nameArtig(direkt) ? direkt : void 0) ?? darunter.find(versal) ?? darueber[0] ?? darunter[0];
       if (name) {
-        nimm("absender", heilerName(name, name), "muster", name);
+        const sauber = name.replace(/^(Netto)\s+\S{1,2}$/, "$1");
+        nimm("absender", heilerName(sauber, name), "muster", name);
       } else {
         nimm("absender", heilerName(adresse, adresse), "muster", adresse);
       }

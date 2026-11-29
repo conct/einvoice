@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.8.9
+npm install git+https://github.com/conct/einvoice.git#v5.8.10
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,12 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.8.10 – 29.11.2026 · „Netto O“
+
+- „Netto“ über der Anschrift gilt auch mit einem kurzen Lesefehler-Anhang
+  als Laden („Netto O“, zweites Foto des Pirna-Bons, CHOOZY); der Anhang
+  fällt beim Übernehmen weg. „Netto“ bleibt sonst als Spaltenwort gesperrt.
 
 ## v5.8.9 – 29.11.2026 · USt-IdNr. ist nie ein Betrag
 

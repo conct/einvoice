@@ -133,3 +133,14 @@ describe('Netto Pirna', () => {
     expect(v).toMatchObject({ brutto: 39.27, netto: 33, datum: '2026-07-15', absender: 'Netto' });
   });
 });
+
+describe('Netto Pirna, zweites Foto', () => {
+  /* "Netto O" statt "Netto" - ein verirrtes Zeichen (CHOOZY, 29.11.2026). */
+  const text = (JSON.parse(readFileSync(new URL('./netto-pirna.json', import.meta.url), 'utf8')) as string[])
+    .map((eintrag, i) => (i === 0 ? 'Netto O' : eintrag))
+    .join('\n');
+
+  it('nimmt den Laden trotz Anhang und schneidet ihn ab', () => {
+    expect(liesBeleg(text, '2026-11-29').vorschlag.absender).toBe('Netto');
+  });
+});
