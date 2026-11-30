@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.10.0
+npm install git+https://github.com/conct/einvoice.git#v5.11.0
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,21 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.11.0 – 30.11.2026 · liesBeleg: Monatsnamen, Kopfzeile, Absender
+
+Gemessen an einer Handwerkerrechnung aus einem Rechnungsgenerator (CHOOZY).
+
+- `datumAus` liest Monatsnamen: „24. Okt. 2026“, „7. November 2026“, auch
+  „Maerz“/„Marz“. Damit greifen auch Fälligkeit und Zahlungsziel.
+- „Erstellt:“ und „Ausgestellt am“ gelten als Rechnungsdatum. Das
+  Leistungs- oder Lieferdatum ist nur noch der letzte Rückfall, als `geraten`.
+- Die Kopfzeile „RECHNUNG 2026-013“ ohne „Nr.“ ergibt die Nummer, ein
+  Datum dahinter nicht.
+- Der geratene Absender ist nie eine Zeile mit Datum, Betrag oder
+  „Beschriftung: Wert“. Unter einem Spaltenkopf „An Von“ (zwei Spalten
+  zusammengeklebt) wird nicht gesucht. Fehlt der Absender, steht neu
+  „Kein Absender gefunden.“ in `hinweise` – lieber leer als falsch.
 
 ## v5.10.0 – 29.11.2026 · liesBeleg mit QR-Code der Kasse
 

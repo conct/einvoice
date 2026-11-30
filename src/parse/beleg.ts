@@ -235,8 +235,25 @@ export function datumAus(text: string): IsoDate | undefined {
     const [, jahr = '', monat = '', tag = ''] = iso;
     return pruefeDatum(Number(jahr), Number(monat), Number(tag));
   }
+  /*
+   * MONATSNAMEN: "24. Okt. 2026", "7. November 2026". Rechnungsgeneratoren
+   * schreiben alle Daten so, und dann fehlte das Datum ganz (Handwerker-
+   * rechnung, CHOOZY, 30.11.2026). Das "ä" in "März" verliert die
+   * Texterkennung gern, deshalb auch "Marz" und "Maerz".
+   */
+  const genannt = text.match(
+    /(\d{1,2})\.?\s*(jan|feb|m(?:ä|ae|a)rz?|mrz|apr|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäöü]*\.?\s*(\d{4})/i,
+  );
+  if (genannt) {
+    const [, tag = '', name = '', jahr = ''] = genannt;
+    const kurz = name.toLowerCase().replace(/ä|ae/, 'a');
+    const monat = MONATE.findIndex((muster) => muster.test(kurz)) + 1;
+    if (monat > 0) return pruefeDatum(Number(jahr), monat, Number(tag));
+  }
   return undefined;
 }
+
+const MONATE = [/^jan/, /^feb/, /^(?:mar|mrz)/, /^apr/, /^mai/, /^jun/, /^jul/, /^aug/, /^sep/, /^(?:okt|oct)/, /^nov/, /^(?:dez|dec)/];
 
 function pruefeDatum(jahr: number, monat: number, tag: number): IsoDate | undefined {
   if (monat < 1 || monat > 12 || tag < 1 || tag > 31) return undefined;
@@ -258,6 +275,13 @@ const RECHNUNGSNUMMER =
   /(?:rechn(?:ung(?:s)?)?\.?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i;
 
 const DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom)\b/i;
+/** "Erstellt: 24. Okt. 2026", "Ausgestellt am ..." - so nennen Rechnungsgeneratoren das Rechnungsdatum. */
+const ERSTELLTZEILE = /^\s*(?:erstellt|ausgestellt)(?:\s+am)?\s*:?/i;
+/**
+ * "RECHNUNG 2026-013" als Kopfzeile, ohne "Nr." dazwischen - die haeufigste
+ * Kopfzeile ueberhaupt (CHOOZY, 30.11.2026).
+ */
+const RECHNUNGSKOPF = /^\s*(?:rechnung|invoice)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})\s*$/i;
 const FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date)/i;
 const ZIELZEILE = /zahlbar\s+(?:innerhalb\s+von\s+)?(\d{1,3})\s*tagen?/i;
 
@@ -1896,7 +1920,10 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
    * Belegs.
    */
   for (const zeile of zeilen) {
-    if (/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) && !FAELLIGZEILE.test(zeile)) {
+    if (
+      (/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) || ERSTELLTZEILE.test(zeile)) &&
+      !FAELLIGZEILE.test(zeile)
+    ) {
       const datum = datumAus(zeile);
       if (datum) nimm('datum', datum, 'muster', zeile);
     }
@@ -1909,6 +1936,9 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
      */
     const nummer = zeile.match(RECHNUNGSNUMMER);
     if (nummer?.[1] && /\d/.test(nummer[1])) nimm('nummer', nummer[1].replace(/[.,;]$/, ''), 'muster', zeile);
+    const kopf = zeile.match(RECHNUNGSKOPF)?.[1];
+    // Eine Ziffer muss drin sein, ein Datum ist es nicht ("Rechnung 24.10.2026").
+    if (kopf && /\d/.test(kopf) && !datumAus(kopf)) nimm('nummer', kopf.replace(/[.,;]$/, ''), 'muster', zeile);
 
     if (FAELLIGZEILE.test(zeile)) {
       const datum = datumAus(zeile);
@@ -1997,8 +2027,17 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
     );
   if (ruecksendung?.[1]) nimm('absender', ruecksendung[1].trim(), 'muster', ruecksendung[0]);
 
+  /*
+   * ZWEI SPALTEN NEBENEINANDER: "An Von", darunter Empfaenger und Absender in
+   * EINER Zeile zusammengeklebt (Handwerkerrechnung, CHOOZY, 30.11.2026). Was
+   * unter so einer Kopfzeile steht, ist kein Name, sondern zwei. Gesucht wird
+   * nur darueber - und lieber kein Absender als ein falscher.
+   */
+  const spaltenkopf = zeilen.findIndex((zeile) =>
+    /^(?:an|von|absender|empf(?:ä|ae)nger)\s*:?\s+(?:an|von|absender|empf(?:ä|ae)nger)\s*:?$/i.test(zeile),
+  );
   const name = zeilen
-    .slice(0, 8)
+    .slice(0, spaltenkopf >= 0 ? Math.min(spaltenkopf, 8) : 8)
     .find(
       (zeile) =>
         // Eine Anrede ist kein Absender.
@@ -2009,7 +2048,14 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
         !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) &&
         // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
         !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) &&
-        !/^\d/.test(zeile),
+        !/^\d/.test(zeile) &&
+        /*
+         * Kein Datum, kein Betrag, kein "Beschriftung: Wert". Sonst wurde
+         * "Zahlungsziel: 07.11.2026" zum Absender (CHOOZY, 30.11.2026).
+         */
+        !datumAus(zeile) &&
+        !/\d[.,]\d{2}(?!\d)/.test(zeile) &&
+        !/^[A-Za-zÄÖÜäöüß.\- ]{2,30}\s?:\s*\S/.test(zeile),
     );
   if (name) nimm('absender', name, 'geraten', name);
 
@@ -2103,6 +2149,17 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
     if (tag && ortszeilen[0]) nimm('datum', tag, 'muster', ortszeilen[0]);
   }
 
+  /*
+   * DAS LEISTUNGSDATUM als allerletzter Rueckfall. Es ist nicht das
+   * Rechnungsdatum, aber bei kleinen Rechnungen meist derselbe Tag - und
+   * besser als ein leeres Feld. Deshalb "geraten", der Mensch sieht es.
+   */
+  if (!wert('datum')) {
+    const leistung = zeilen.find((zeile) => /leistungs(?:datum|zeitraum)|lieferdatum/i.test(zeile) && datumAus(zeile));
+    const tag = leistung ? datumAus(leistung) : undefined;
+    if (leistung && tag) nimm('datum', tag, 'geraten', leistung);
+  }
+
   // Ein Zahlungsziel in Tagen statt eines Datums - "zahlbar innerhalb von 14 Tagen".
   const datum = wert('datum');
   if (!wert('faellig') && datum) {
@@ -2165,6 +2222,7 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
   // Eine Zuwendungsbestaetigung hat keine Rechnungsnummer - kein Mangel.
   if (!wert('nummer') && !spende) hinweise.push('Keine Rechnungsnummer gefunden.');
   if (!datum) hinweise.push('Kein Rechnungsdatum gefunden.');
+  if (!wert('absender')) hinweise.push('Kein Absender gefunden.');
 
   const faellig = wert('faellig');
   if (faellig && datum && faellig < datum) {

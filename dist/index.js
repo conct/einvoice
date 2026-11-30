@@ -4934,8 +4934,18 @@ function datumAus(text2) {
     const [, jahr = "", monat = "", tag = ""] = iso;
     return pruefeDatum(Number(jahr), Number(monat), Number(tag));
   }
+  const genannt = text2.match(
+    /(\d{1,2})\.?\s*(jan|feb|m(?:ä|ae|a)rz?|mrz|apr|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäöü]*\.?\s*(\d{4})/i
+  );
+  if (genannt) {
+    const [, tag = "", name = "", jahr = ""] = genannt;
+    const kurz = name.toLowerCase().replace(/ä|ae/, "a");
+    const monat = MONATE.findIndex((muster) => muster.test(kurz)) + 1;
+    if (monat > 0) return pruefeDatum(Number(jahr), monat, Number(tag));
+  }
   return void 0;
 }
+var MONATE = [/^jan/, /^feb/, /^(?:mar|mrz)/, /^apr/, /^mai/, /^jun/, /^jul/, /^aug/, /^sep/, /^(?:okt|oct)/, /^nov/, /^(?:dez|dec)/];
 function pruefeDatum(jahr, monat, tag) {
   if (monat < 1 || monat > 12 || tag < 1 || tag > 31) return void 0;
   const datum = new Date(Date.UTC(jahr, monat - 1, tag));
@@ -4952,6 +4962,8 @@ var RECHNUNGSNUMMER = (
   /(?:rechn(?:ung(?:s)?)?\.?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i
 );
 var DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom)\b/i;
+var ERSTELLTZEILE = /^\s*(?:erstellt|ausgestellt)(?:\s+am)?\s*:?/i;
+var RECHNUNGSKOPF = /^\s*(?:rechnung|invoice)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})\s*$/i;
 var FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date)/i;
 var ZIELZEILE = /zahlbar\s+(?:innerhalb\s+von\s+)?(\d{1,3})\s*tagen?/i;
 var BRUTTOZEILE = /(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|endbetrag|zahlbetrag|brutto(?:betrag|summe)?|zu\s+zahlen|total)/i;
@@ -5842,7 +5854,7 @@ function liesBelegtext(text2, heute) {
   const istBon = !spende && istKassenbon(zeilen);
   const bonAbgeleitet = istBon ? liesKassenbon(zeilen, nimm, hinweise) : false;
   for (const zeile of zeilen) {
-    if (/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) && !FAELLIGZEILE.test(zeile)) {
+    if ((/(?:rechnungs|beleg|ausstellungs)datum/i.test(zeile) || ERSTELLTZEILE.test(zeile)) && !FAELLIGZEILE.test(zeile)) {
       const datum2 = datumAus(zeile);
       if (datum2) nimm("datum", datum2, "muster", zeile);
     }
@@ -5850,6 +5862,8 @@ function liesBelegtext(text2, heute) {
   for (const zeile of zeilen) {
     const nummer = zeile.match(RECHNUNGSNUMMER);
     if (nummer?.[1] && /\d/.test(nummer[1])) nimm("nummer", nummer[1].replace(/[.,;]$/, ""), "muster", zeile);
+    const kopf = zeile.match(RECHNUNGSKOPF)?.[1];
+    if (kopf && /\d/.test(kopf) && !datumAus(kopf)) nimm("nummer", kopf.replace(/[.,;]$/, ""), "muster", zeile);
     if (FAELLIGZEILE.test(zeile)) {
       const datum2 = datumAus(zeile);
       if (datum2) nimm("faellig", datum2, "muster", zeile);
@@ -5894,11 +5908,18 @@ function liesBelegtext(text2, heute) {
     (treffer) => treffer && /(?:stra(?:ß|ss)e|str\.|weg|platz|allee|ring|gasse|damm|chaussee)\s*\d/i.test(treffer[2] ?? "") && !STRASSE.test(treffer[1] ?? "")
   );
   if (ruecksendung?.[1]) nimm("absender", ruecksendung[1].trim(), "muster", ruecksendung[0]);
-  const name = zeilen.slice(0, 8).find(
+  const spaltenkopf = zeilen.findIndex(
+    (zeile) => /^(?:an|von|absender|empf(?:ä|ae)nger)\s*:?\s+(?:an|von|absender|empf(?:ä|ae)nger)\s*:?$/i.test(zeile)
+  );
+  const name = zeilen.slice(0, spaltenkopf >= 0 ? Math.min(spaltenkopf, 8) : 8).find(
     (zeile) => (
       // Eine Anrede ist kein Absender.
       !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
-      !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) && !/^\d/.test(zeile)
+      !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) && !/^\d/.test(zeile) && /*
+       * Kein Datum, kein Betrag, kein "Beschriftung: Wert". Sonst wurde
+       * "Zahlungsziel: 07.11.2026" zum Absender (CHOOZY, 30.11.2026).
+       */
+      !datumAus(zeile) && !/\d[.,]\d{2}(?!\d)/.test(zeile) && !/^[A-Za-zÄÖÜäöüß.\- ]{2,30}\s?:\s*\S/.test(zeile)
     )
   );
   if (name) nimm("absender", name, "geraten", name);
@@ -5940,6 +5961,11 @@ function liesBelegtext(text2, heute) {
     const tag = ortszeilen.length === 1 && ortszeilen[0] ? datumAus(ortszeilen[0]) : void 0;
     if (tag && ortszeilen[0]) nimm("datum", tag, "muster", ortszeilen[0]);
   }
+  if (!wert("datum")) {
+    const leistung = zeilen.find((zeile) => /leistungs(?:datum|zeitraum)|lieferdatum/i.test(zeile) && datumAus(zeile));
+    const tag = leistung ? datumAus(leistung) : void 0;
+    if (leistung && tag) nimm("datum", tag, "geraten", leistung);
+  }
   const datum = wert("datum");
   if (!wert("faellig") && datum) {
     const zeile = zeilen.find((z) => ZIELZEILE.test(z));
@@ -5979,6 +6005,7 @@ function liesBelegtext(text2, heute) {
   if (!brutto) hinweise.push("Kein Rechnungsbetrag gefunden.");
   if (!wert("nummer") && !spende) hinweise.push("Keine Rechnungsnummer gefunden.");
   if (!datum) hinweise.push("Kein Rechnungsdatum gefunden.");
+  if (!wert("absender")) hinweise.push("Kein Absender gefunden.");
   const faellig = wert("faellig");
   if (faellig && datum && faellig < datum) {
     hinweise.push("Das gelesene Zahlungsziel liegt vor dem Rechnungsdatum.");
