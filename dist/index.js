@@ -5328,6 +5328,10 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
   }
   const saetze = [];
   const belegzeilen = [];
+  const wieGedruckt = round(
+    roh.filter((satz) => satz.betraege.length).reduce((summe, satz) => summe + Math.max(...satz.betraege), 0)
+  );
+  const alsBruttoBestaetigt = roh.length > 1 && wieGedruckt > 0 && (steht(wieGedruckt) || fremd > 0 && steht(round(wieGedruckt + fremd)));
   for (const eintrag of roh) {
     const zahlen = eintrag.betraege;
     if (!zahlen.length) continue;
@@ -5337,7 +5341,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
     if (zahlen.length === 1 && spalteNetto) {
       netto = zahlen[0];
       brutto = round((zahlen[0] ?? 0) * faktor);
-    } else if (zahlen.length === 1 && eintrag.satz > 0 && !steht(round((zahlen[0] ?? 0) / faktor))) {
+    } else if (zahlen.length === 1 && eintrag.satz > 0 && !alsBruttoBestaetigt && !steht(round((zahlen[0] ?? 0) / faktor))) {
       const steuerBetrag = zahlen[0] ?? 0;
       const passend = [...gedruckt].find(
         (kandidat) => kandidat > steuerBetrag && Math.abs(round(kandidat * eintrag.satz / (100 + eintrag.satz)) - steuerBetrag) <= 0.01
@@ -5914,7 +5918,9 @@ function liesBelegtext(text2, heute) {
   const name = zeilen.slice(0, spaltenkopf >= 0 ? Math.min(spaltenkopf, 8) : 8).find(
     (zeile) => (
       // Eine Anrede ist kein Absender.
-      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
+      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && // Ein Tabellenkopf ist kein Name: "Steuer % Brutto" (CHOOZY, 03.12.2026).
+      // Nur das Prozentzeichen: "Netto" ist auch ein Ladenname.
+      !/%/.test(zeile) && // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
       !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) && !/^\d/.test(zeile) && /*
        * Kein Datum, kein Betrag, kein "Beschriftung: Wert". Sonst wurde
        * "Zahlungsziel: 07.11.2026" zum Absender (CHOOZY, 30.11.2026).

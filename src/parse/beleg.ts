@@ -915,6 +915,17 @@ function liesKassenbon(
   const saetze: Array<{ satz: number; brutto: number; netto: number; steuer: number }> = [];
   const belegzeilen: string[] = [];
 
+  /*
+   * STEHT DIE SUMME DER ZAHLEN, WIE SIE DASTEHEN, GEDRUCKT DA, sind es die
+   * Bruttobetraege - dann wird keine Zahl zur Steuer umgedeutet. "A 19,00%
+   * 61,51 / B7,00% 4,30 / 65,81": 4,30 passte auf einen Cent als 7 % Steuer
+   * von 65,81, und heraus kam 127,32 (CHOOZY, 03.12.2026).
+   */
+  const wieGedruckt = round(
+    roh.filter((satz) => satz.betraege.length).reduce((summe, satz) => summe + Math.max(...satz.betraege), 0),
+  );
+  const alsBruttoBestaetigt = roh.length > 1 && wieGedruckt > 0 && (steht(wieGedruckt) || (fremd > 0 && steht(round(wieGedruckt + fremd))));
+
   for (const eintrag of roh) {
     const zahlen = eintrag.betraege;
     if (!zahlen.length) continue;
@@ -926,7 +937,7 @@ function liesKassenbon(
     if (zahlen.length === 1 && spalteNetto) {
       netto = zahlen[0];
       brutto = round((zahlen[0] ?? 0) * faktor);
-    } else if (zahlen.length === 1 && eintrag.satz > 0 && !steht(round((zahlen[0] ?? 0) / faktor))) {
+    } else if (zahlen.length === 1 && eintrag.satz > 0 && !alsBruttoBestaetigt && !steht(round((zahlen[0] ?? 0) / faktor))) {
       /*
        * DIE ZAHL NEBEN DEM SATZ KANN DIE STEUER SEIN. Netto Marken-Discount
        * druckt "19% 4,34" - 4,34 ist die Steuer, Brutto 27,18 steht in einer
@@ -2046,6 +2057,9 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
         zeile.length <= 60 &&
         /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) &&
         !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) &&
+        // Ein Tabellenkopf ist kein Name: "Steuer % Brutto" (CHOOZY, 03.12.2026).
+        // Nur das Prozentzeichen: "Netto" ist auch ein Ladenname.
+        !/%/.test(zeile) &&
         // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
         !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) &&
         !/^\d/.test(zeile) &&

@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.11.0
+npm install git+https://github.com/conct/einvoice.git#v5.11.1
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,17 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.11.1 – 03.12.2026 · Kassenbon: keine erfundene Summe
+
+Rückschritt seit 5.8.x, gemeldet von CHOOZY.
+
+- Eine Zahl neben dem Steuersatz wird nicht mehr zur Steuer umgedeutet,
+  wenn die Summe der Tabellenzeilen, so wie sie dastehen, gedruckt auf dem Bon
+  steht. „A 19,00% 61,51 / B7,00% 4,30 / 65,81“ ergab 127,32, weil 4,30 auf
+  einen Cent als 7 % Steuer von 65,81 passte; jetzt 65,81.
+- Eine Zeile mit Prozentzeichen („Steuer % Brutto“) wird nicht als Absender
+  geraten.
 
 ## v5.11.0 – 30.11.2026 · liesBeleg: Monatsnamen, Kopfzeile, Absender
 
