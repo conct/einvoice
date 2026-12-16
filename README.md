@@ -26,7 +26,7 @@ deshalb läuft derselbe Code in der App und auf dem Server.
 ## Einbinden
 
 ```bash
-npm install github:conct/einvoice#v5.8.11
+npm install github:conct/einvoice#v5.11.1
 ```
 
 Keine Registry im Spiel, und **`dist/` liegt im Repository** — Installieren
@@ -34,7 +34,7 @@ heißt klonen, nicht bauen. Ohne SSH-Schlüssel auf dem Rechner geht es über
 HTTPS:
 
 ```bash
-npm install git+https://github.com/conct/einvoice.git#v5.8.11
+npm install git+https://github.com/conct/einvoice.git#v5.11.1
 ```
 
 Der erste Versuch ging den üblichen Weg: `prepare` baut beim Installieren.
@@ -68,6 +68,31 @@ const SCHRIFTEN = {
   bold: require('@erechnung/core/files/Inter-Rechnung-Bold.ttf'),
 };
 ```
+
+### Expo-Web mit Metro: pdf-lib auf CommonJS festlegen
+
+Im Web-Entwicklungsserver von Expo bricht jede Route ab, die die Bibliothek
+lädt:
+
+```
+TypeError: Cannot destructure property '__extends' of 'tslib.default' as it is undefined
+```
+
+Für das Web nimmt Metro von pdf-lib die ES-Fassung (`es/index.js`), und deren
+Zugriff auf `tslib` geht mit Metros Auflösung nicht auf. Die CommonJS-Fassung,
+die Metro für Android und iOS ohnehin wählt, hat das Problem nicht. Der fertige
+Webbau (`expo export`) ist nicht betroffen. In `metro.config.js`:
+
+```js
+const PDF_LIB_CJS = require.resolve('pdf-lib/cjs/index.js');
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName === 'pdf-lib') return { type: 'sourceFile', filePath: PDF_LIB_CJS };
+  return context.resolveRequest(context, moduleName, platform);
+};
+```
+
+So läuft es in Rechnungswerk seit August 2026; gemeldet von CHOOZY
+(16.12.2026). In einem npm-Workspace `require.resolve(..., { paths: [workspaceRoot] })`.
 
 ## Skonto
 
