@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.11.1
+npm install git+https://github.com/conct/einvoice.git#v5.12.0
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,28 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.12.0 – 17.12.2026 · liesBeleg: englische Rechnungen, Betrag nach der Steuer
+
+Gemessen an zwei Anthropic-Rechnungen (Claude Pro / Max) als PDF, gemeldet
+von CHOOZY.
+
+- Englische Beschriftungen: „Date of issue“, „Invoice date“ als
+  Rechnungsdatum, „Date due“ und „… due August 14, 2026“ als Fälligkeit,
+  „Amount due“ als Rechnungsbetrag.
+- Englische Datumsformen: „August 14, 2026“, „Sep 3, 2026“,
+  „December 1st, 2026“, „21 Aug 2026“, „1 May 2026“.
+- **Bricht (Fehlerkorrektur):** Ein „Total“ vor der Steuer ist netto.
+  „Subtotal“, „Total excluding tax“, „Total excl. VAT“ ergaben bisher den
+  Rechnungsbetrag (18,00 statt 21,42); jetzt sind sie Netto.
+- Gegenprobe: Ergeben Netto und Steuer nicht den gelesenen Betrag, steht die
+  Summe aber in einer späteren Gesamtzeile, gilt diese – auch deutsch,
+  „Gesamtsumme“ vor „MwSt.“ und „Zahlbetrag“.
+- NUL-Zeichen aus liesPdfText werden zwischen Wortzeichen zum Bindestrich
+  („UIKRIELF-0001“), sonst zum Leerzeichen.
+- Absender: der Kopf der rechten Spalte („Bill to“) und ein @-Kürzel werden
+  abgeschnitten; eine Zeile „VAT Registration …“ ist kein Absender.
+- USt-IdNr. mit Buchstaben am Ende („IE4276970QH“).
 
 ## v5.11.1 – 03.12.2026 · Kassenbon: keine erfundene Summe
 

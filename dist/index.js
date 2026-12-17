@@ -4935,17 +4935,28 @@ function datumAus(text2) {
     return pruefeDatum(Number(jahr), Number(monat), Number(tag));
   }
   const genannt = text2.match(
-    /(\d{1,2})\.?\s*(jan|feb|m(?:ä|ae|a)rz?|mrz|apr|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäöü]*\.?\s*(\d{4})/i
+    /(\d{1,2})\.?\s*(jan|feb|m(?:ä|ae|a)rz?|mrz|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäöü]*\.?\s*(\d{4})(?!\d)/i
   );
   if (genannt) {
     const [, tag = "", name = "", jahr = ""] = genannt;
-    const kurz = name.toLowerCase().replace(/ä|ae/, "a");
-    const monat = MONATE.findIndex((muster) => muster.test(kurz)) + 1;
+    const monat = monatAus(name);
+    if (monat > 0) return pruefeDatum(Number(jahr), monat, Number(tag));
+  }
+  const englisch = text2.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)/i
+  );
+  if (englisch) {
+    const [, name = "", tag = "", jahr = ""] = englisch;
+    const monat = monatAus(name);
     if (monat > 0) return pruefeDatum(Number(jahr), monat, Number(tag));
   }
   return void 0;
 }
-var MONATE = [/^jan/, /^feb/, /^(?:mar|mrz)/, /^apr/, /^mai/, /^jun/, /^jul/, /^aug/, /^sep/, /^(?:okt|oct)/, /^nov/, /^(?:dez|dec)/];
+var MONATE = [/^jan/, /^feb/, /^(?:mar|mrz)/, /^apr/, /^(?:mai|may)/, /^jun/, /^jul/, /^aug/, /^sep/, /^(?:okt|oct)/, /^nov/, /^(?:dez|dec)/];
+function monatAus(name) {
+  const kurz = name.toLowerCase().replace(/ä|ae/, "a");
+  return MONATE.findIndex((muster) => muster.test(kurz)) + 1;
+}
 function pruefeDatum(jahr, monat, tag) {
   if (monat < 1 || monat > 12 || tag < 1 || tag > 31) return void 0;
   const datum = new Date(Date.UTC(jahr, monat - 1, tag));
@@ -4961,12 +4972,13 @@ var RECHNUNGSNUMMER = (
   // "Rechn. Nr." - so kuerzt SIXT ab (28.11.2026).
   /(?:rechn(?:ung(?:s)?)?\.?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i
 );
-var DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom)\b/i;
-var ERSTELLTZEILE = /^\s*(?:erstellt|ausgestellt)(?:\s+am)?\s*:?/i;
+var DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom|\bdate)\b/i;
+var ERSTELLTZEILE = /^\s*(?:(?:erstellt|ausgestellt)(?:\s+am)?\s*:?|date\s+of\s+(?:issue|invoice)|(?:invoice|issue)\s+date|date\s+issued)/i;
 var RECHNUNGSKOPF = /^\s*(?:rechnung|invoice)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})\s*$/i;
-var FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date)/i;
+var FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date|\bdue\b)/i;
 var ZIELZEILE = /zahlbar\s+(?:innerhalb\s+von\s+)?(\d{1,3})\s*tagen?/i;
-var BRUTTOZEILE = /(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|endbetrag|zahlbetrag|brutto(?:betrag|summe)?|zu\s+zahlen|total)/i;
+var BRUTTOZEILE = /(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|endbetrag|zahlbetrag|brutto(?:betrag|summe)?|zu\s+zahlen|total|amount\s+due)/i;
+var VOR_STEUER = /(?:sub-?\s?total|excl(?:uding|\.|usive)?\s+(?:of\s+)?(?:tax|vat)|before\s+(?:tax|vat)|without\s+(?:tax|vat)|net\s+(?:total|amount))/i;
 var NETTOZEILE = /(?:netto(?:betrag|summe)?|summe\s+netto|zwischensumme|gesamt\s+netto)/i;
 var STEUERZEILE = /(?:umsatzsteuer|mehrwertsteuer|\bmwst\.?|\bust\.?|\bvat\b)/i;
 var KEINE_ZAHL = /^\D*$/;
@@ -5810,7 +5822,7 @@ ${roh}`
   };
 }
 function liesBelegtext(text2, heute) {
-  const roheZeilen = text2.split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
+  const roheZeilen = text2.replace(/([A-Za-z0-9])\u0000+(?=[A-Za-z0-9])/g, "$1-").replace(/\u0000/g, " ").split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
   const gefasst = roheZeilen.map((zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, "$1,$2"));
   const mitKomma = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
@@ -5877,11 +5889,12 @@ function liesBelegtext(text2, heute) {
       if (datum2) nimm("datum", datum2, "muster", zeile);
     }
     const mitCent = /\d[.,]\d{2}(?!\d)[^0-9]*$/.test(zeile);
-    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile) && mitCent) {
+    const vorSteuer = VOR_STEUER.test(zeile);
+    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile) && !vorSteuer && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== void 0) nimm("brutto", betrag.toFixed(2), "muster", zeile);
     }
-    if (NETTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && mitCent) {
+    if ((NETTOZEILE.test(zeile) || vorSteuer) && !KEINE_ZAHL.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== void 0) nimm("netto", betrag.toFixed(2), "muster", zeile);
     }
@@ -5894,7 +5907,7 @@ function liesBelegtext(text2, heute) {
       const blank = iban[0].replace(/\s/g, "").toUpperCase();
       if (isPlausibleIban(blank) && IBAN_LAENGE[blank.slice(0, 2)] === blank.length) nimm("iban", blank, "geprueft", zeile);
     }
-    const ustId = zeile.match(/\b([A-Z]{2}\s?\d[\d\s]{6,})\b/);
+    const ustId = zeile.match(/\b([A-Z]{2}\s?\d[\d\s]{6,}[A-Z]{0,2})\b/);
     if (ustId?.[1] && /ust|vat|umsatzsteuer/i.test(zeile)) {
       const blank = ustId[1].replace(/\s/g, "");
       if (isPlausibleVatId(blank)) nimm("ustId", blank, "muster", zeile);
@@ -5915,10 +5928,13 @@ function liesBelegtext(text2, heute) {
   const spaltenkopf = zeilen.findIndex(
     (zeile) => /^(?:an|von|absender|empf(?:ä|ae)nger)\s*:?\s+(?:an|von|absender|empf(?:ä|ae)nger)\s*:?$/i.test(zeile)
   );
-  const name = zeilen.slice(0, spaltenkopf >= 0 ? Math.min(spaltenkopf, 8) : 8).find(
+  const name = zeilen.slice(0, spaltenkopf >= 0 ? Math.min(spaltenkopf, 8) : 8).map(
+    (zeile) => zeile.replace(/\s+(?:bill(?:ed)?|ship(?:ped)?|sold|invoice)\s+to\s*:?$/i, "").replace(/\s*[@＠][\w.-]+(?=\s|$)/g, "").trim()
+  ).find(
     (zeile) => (
       // Eine Anrede ist kein Absender.
-      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && // Ein Tabellenkopf ist kein Name: "Steuer % Brutto" (CHOOZY, 03.12.2026).
+      !/^(?:herrn?|frau|firma|familie|an|z\.\s?hd\.?)$/i.test(zeile) && zeile.length >= 3 && zeile.length <= 60 && /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) && !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) && // "VAT Registration EU VAT IE4276970QH" - eine Kennung, kein Name.
+      !/\bvat\b|registration|ust-?\s?id/i.test(zeile) && // Ein Tabellenkopf ist kein Name: "Steuer % Brutto" (CHOOZY, 03.12.2026).
       // Nur das Prozentzeichen: "Netto" ist auch ein Ladenname.
       !/%/.test(zeile) && // Menge oder Groesse: "Paulaner Spezi 20x0,5L", "2X", "87g" - ein Artikel (Netto, 28.11.2026).
       !/\d\s*[x×]\s*\d|\b\d+\s*[x×]\b|\d[\d,.]*\s*(?:l|ml|g|kg|stk)\b/i.test(zeile) && !/^\d/.test(zeile) && /*
@@ -5991,12 +6007,22 @@ function liesBelegtext(text2, heute) {
   }
   const rechnungsprobe = !istBon && !wert("brutto") ? steuerprobe(zeilen, nimm, hinweise, true) : false;
   const verrechnet = istBon && !bonAbgeleitet ? bonUebersicht(zeilen, funde, nimm, hinweise) : false;
-  const brutto = wert("brutto");
+  let brutto = wert("brutto");
   const netto = wert("netto");
   const steuer = wert("steuer");
   if (brutto && netto && steuer && !bonAbgeleitet && !verrechnet && !rechnungsprobe) {
     const summe = round(Number(netto) + Number(steuer));
     const fund = funde.find((f) => f.feld === "brutto");
+    const besser = fund && Math.abs(summe - Number(brutto)) > 0.02 ? zeilen.find((zeile) => {
+      if (!BRUTTOZEILE.test(zeile) || VOR_STEUER.test(zeile) || /\bnetto\b/i.test(zeile)) return false;
+      const betrag = betragAmZeilenende(zeile);
+      return betrag !== void 0 && Math.abs(betrag - summe) <= 0.02;
+    }) : void 0;
+    if (fund && besser) {
+      fund.wert = (betragAmZeilenende(besser) ?? summe).toFixed(2);
+      fund.beleg = besser;
+      brutto = fund.wert;
+    }
     if (fund && Math.abs(summe - Number(brutto)) <= 0.02) {
       fund.sicherheit = "geprueft";
     } else if (fund) {

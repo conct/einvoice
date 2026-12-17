@@ -242,18 +242,36 @@ export function datumAus(text: string): IsoDate | undefined {
    * Texterkennung gern, deshalb auch "Marz" und "Maerz".
    */
   const genannt = text.match(
-    /(\d{1,2})\.?\s*(jan|feb|m(?:ä|ae|a)rz?|mrz|apr|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäöü]*\.?\s*(\d{4})/i,
+    /(\d{1,2})\.?\s*(jan|feb|m(?:ä|ae|a)rz?|mrz|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäöü]*\.?\s*(\d{4})(?!\d)/i,
   );
   if (genannt) {
     const [, tag = '', name = '', jahr = ''] = genannt;
-    const kurz = name.toLowerCase().replace(/ä|ae/, 'a');
-    const monat = MONATE.findIndex((muster) => muster.test(kurz)) + 1;
+    const monat = monatAus(name);
+    if (monat > 0) return pruefeDatum(Number(jahr), monat, Number(tag));
+  }
+  /*
+   * ENGLISCH, MONAT VOR DEM TAG: "August 14, 2026", "Sep 3, 2026",
+   * "December 1st, 2026" (Anthropic, CHOOZY, 17.12.2026). Nur die englischen
+   * Namen, ganz oder ueblich gekuerzt - sonst liest "Marktstr. 12, 2026..."
+   * sich als 12. Maerz.
+   */
+  const englisch = text.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)/i,
+  );
+  if (englisch) {
+    const [, name = '', tag = '', jahr = ''] = englisch;
+    const monat = monatAus(name);
     if (monat > 0) return pruefeDatum(Number(jahr), monat, Number(tag));
   }
   return undefined;
 }
 
-const MONATE = [/^jan/, /^feb/, /^(?:mar|mrz)/, /^apr/, /^mai/, /^jun/, /^jul/, /^aug/, /^sep/, /^(?:okt|oct)/, /^nov/, /^(?:dez|dec)/];
+const MONATE = [/^jan/, /^feb/, /^(?:mar|mrz)/, /^apr/, /^(?:mai|may)/, /^jun/, /^jul/, /^aug/, /^sep/, /^(?:okt|oct)/, /^nov/, /^(?:dez|dec)/];
+
+function monatAus(name: string): number {
+  const kurz = name.toLowerCase().replace(/ä|ae/, 'a');
+  return MONATE.findIndex((muster) => muster.test(kurz)) + 1;
+}
 
 function pruefeDatum(jahr: number, monat: number, tag: number): IsoDate | undefined {
   if (monat < 1 || monat > 12 || tag < 1 || tag > 31) return undefined;
@@ -274,19 +292,32 @@ const RECHNUNGSNUMMER =
   // "Rechn. Nr." - so kuerzt SIXT ab (28.11.2026).
   /(?:rechn(?:ung(?:s)?)?\.?[\s-]*(?:nummer|nr\.?|no\.?)|beleg[\s-]*(?:nummer|nr\.?)|invoice\s*(?:number|no\.?))\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})/i;
 
-const DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom)\b/i;
-/** "Erstellt: 24. Okt. 2026", "Ausgestellt am ..." - so nennen Rechnungsgeneratoren das Rechnungsdatum. */
-const ERSTELLTZEILE = /^\s*(?:erstellt|ausgestellt)(?:\s+am)?\s*:?/i;
+const DATUMSZEILE = /(?:rechnungsdatum|belegdatum|datum|ausstellungsdatum|vom|\bdate)\b/i;
+/**
+ * "Erstellt: 24. Okt. 2026", "Ausgestellt am ..." - so nennen
+ * Rechnungsgeneratoren das Rechnungsdatum. Englisch "Date of issue",
+ * "Invoice date", "Issue date" (seit 5.12.0).
+ */
+const ERSTELLTZEILE =
+  /^\s*(?:(?:erstellt|ausgestellt)(?:\s+am)?\s*:?|date\s+of\s+(?:issue|invoice)|(?:invoice|issue)\s+date|date\s+issued)/i;
 /**
  * "RECHNUNG 2026-013" als Kopfzeile, ohne "Nr." dazwischen - die haeufigste
  * Kopfzeile ueberhaupt (CHOOZY, 30.11.2026).
  */
 const RECHNUNGSKOPF = /^\s*(?:rechnung|invoice)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-.]{2,})\s*$/i;
-const FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date)/i;
+// "Date due August 14, 2026", "€21.42 due August 14, 2026" - englisch (seit 5.12.0).
+const FAELLIGZEILE = /(?:f(?:ä|ae)llig|zahlbar\s+bis|zahlungsziel|due\s+date|\bdue\b)/i;
 const ZIELZEILE = /zahlbar\s+(?:innerhalb\s+von\s+)?(\d{1,3})\s*tagen?/i;
 
 const BRUTTOZEILE =
-  /(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|endbetrag|zahlbetrag|brutto(?:betrag|summe)?|zu\s+zahlen|total)/i;
+  /(?:gesamtbetrag|rechnungsbetrag|gesamtsumme|endbetrag|zahlbetrag|brutto(?:betrag|summe)?|zu\s+zahlen|total|amount\s+due)/i;
+/**
+ * EIN "TOTAL" VOR DER STEUER ist netto: "Subtotal", "Total excluding tax",
+ * "Total excl. VAT" (Anthropic, CHOOZY, 17.12.2026). Vorher war 18,00 der
+ * Rechnungsbetrag, weil "Total" schon in "Subtotal" steht.
+ */
+const VOR_STEUER =
+  /(?:sub-?\s?total|excl(?:uding|\.|usive)?\s+(?:of\s+)?(?:tax|vat)|before\s+(?:tax|vat)|without\s+(?:tax|vat)|net\s+(?:total|amount))/i;
 const NETTOZEILE = /(?:netto(?:betrag|summe)?|summe\s+netto|zwischensumme|gesamt\s+netto)/i;
 const STEUERZEILE = /(?:umsatzsteuer|mehrwertsteuer|\bmwst\.?|\bust\.?|\bvat\b)/i;
 
@@ -1824,7 +1855,15 @@ ${roh}`,
 }
 
 function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
+  /*
+   * NUL-ZEICHEN aus dem PDF: Wo die Schrift einen Gedankenstrich, Bindestrich
+   * oder Doppelpunkt nicht abbildet, liefert liesPdfText \u0000 -
+   * "UIKRIELF\u00000001" (Anthropic, CHOOZY, 17.12.2026). Zwischen zwei
+   * Zeichen eines Wortes ist es ein Bindestrich, sonst ein Leerzeichen.
+   */
   const roheZeilen = text
+    .replace(/([A-Za-z0-9])\u0000+(?=[A-Za-z0-9])/g, '$1-')
+    .replace(/\u0000/g, ' ')
     .split(/\r?\n/)
     .map((zeile) => zeile.replace(/\s+/g, ' ').trim())
     .filter((zeile) => zeile.length > 0);
@@ -1970,12 +2009,13 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
      */
     const mitCent = /\d[.,]\d{2}(?!\d)[^0-9]*$/.test(zeile);
 
-    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile) && mitCent) {
+    const vorSteuer = VOR_STEUER.test(zeile);
+    if (BRUTTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && !/\bnetto\b/i.test(zeile) && !vorSteuer && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== undefined) nimm('brutto', betrag.toFixed(2), 'muster', zeile);
     }
 
-    if (NETTOZEILE.test(zeile) && !KEINE_ZAHL.test(zeile) && mitCent) {
+    if ((NETTOZEILE.test(zeile) || vorSteuer) && !KEINE_ZAHL.test(zeile) && mitCent) {
       const betrag = betragAmZeilenende(zeile);
       if (betrag !== undefined) nimm('netto', betrag.toFixed(2), 'muster', zeile);
     }
@@ -1996,7 +2036,8 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
       if (isPlausibleIban(blank) && IBAN_LAENGE[blank.slice(0, 2)] === blank.length) nimm('iban', blank, 'geprueft', zeile);
     }
 
-    const ustId = zeile.match(/\b([A-Z]{2}\s?\d[\d\s]{6,})\b/);
+    // Irische Nummern enden auf Buchstaben: "IE4276970QH" (Anthropic, 17.12.2026).
+    const ustId = zeile.match(/\b([A-Z]{2}\s?\d[\d\s]{6,}[A-Z]{0,2})\b/);
     if (ustId?.[1] && /ust|vat|umsatzsteuer/i.test(zeile)) {
       const blank = ustId[1].replace(/\s/g, '');
       if (isPlausibleVatId(blank)) nimm('ustId', blank, 'muster', zeile);
@@ -2049,6 +2090,17 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
   );
   const name = zeilen
     .slice(0, spaltenkopf >= 0 ? Math.min(spaltenkopf, 8) : 8)
+    /*
+     * ZWEI SPALTEN IN EINER ZEILE, englisch: "Anthropic, PBC @anthropic Bill
+     * to" (CHOOZY, 17.12.2026). Abgeschnitten werden der Kopf der rechten
+     * Spalte und ein Kuerzel mit @ (auch dem breiten aus dem PDF).
+     */
+    .map((zeile) =>
+      zeile
+        .replace(/\s+(?:bill(?:ed)?|ship(?:ped)?|sold|invoice)\s+to\s*:?$/i, '')
+        .replace(/\s*[@＠][\w.-]+(?=\s|$)/g, '')
+        .trim(),
+    )
     .find(
       (zeile) =>
         // Eine Anrede ist kein Absender.
@@ -2057,6 +2109,8 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
         zeile.length <= 60 &&
         /[A-Za-zÄÖÜäöüß]{3}/.test(zeile) &&
         !/rechnung|invoice|datum|seite|kunde|beleg/i.test(zeile) &&
+        // "VAT Registration EU VAT IE4276970QH" - eine Kennung, kein Name.
+        !/\bvat\b|registration|ust-?\s?id/i.test(zeile) &&
         // Ein Tabellenkopf ist kein Name: "Steuer % Brutto" (CHOOZY, 03.12.2026).
         // Nur das Prozentzeichen: "Netto" ist auch ein Ladenname.
         !/%/.test(zeile) &&
@@ -2205,7 +2259,7 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
 
   const verrechnet = istBon && !bonAbgeleitet ? bonUebersicht(zeilen, funde, nimm, hinweise) : false;
 
-  const brutto = wert('brutto');
+  let brutto = wert('brutto');
   const netto = wert('netto');
   const steuer = wert('steuer');
 
@@ -2220,6 +2274,25 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
   if (brutto && netto && steuer && !bonAbgeleitet && !verrechnet && !rechnungsprobe) {
     const summe = round(Number(netto) + Number(steuer));
     const fund = funde.find((f) => f.feld === 'brutto');
+    /*
+     * DIE GEGENPROBE WAEHLT DEN BETRAG (CHOOZY, 17.12.2026): Geht sie mit
+     * dem ersten Betrag nicht auf, steht die Summe aber in einer spaeteren
+     * Gesamtzeile, dann war der erste ein Betrag vor der Steuer - etwa ein
+     * "Gesamtsumme" ueber "MwSt." und "Zahlbetrag".
+     */
+    const besser =
+      fund && Math.abs(summe - Number(brutto)) > 0.02
+        ? zeilen.find((zeile) => {
+            if (!BRUTTOZEILE.test(zeile) || VOR_STEUER.test(zeile) || /\bnetto\b/i.test(zeile)) return false;
+            const betrag = betragAmZeilenende(zeile);
+            return betrag !== undefined && Math.abs(betrag - summe) <= 0.02;
+          })
+        : undefined;
+    if (fund && besser) {
+      fund.wert = (betragAmZeilenende(besser) ?? summe).toFixed(2);
+      fund.beleg = besser;
+      brutto = fund.wert;
+    }
     if (fund && Math.abs(summe - Number(brutto)) <= 0.02) {
       fund.sicherheit = 'geprueft';
     } else if (fund) {
