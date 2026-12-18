@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.12.0
+npm install git+https://github.com/conct/einvoice.git#v5.12.1
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,20 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.12.1 – 18.12.2026 · Kassenbon: Beschriftung hinter dem Wert
+
+Gemessen an einem zweispaltigen toom-Bon, den die Texterkennung spaltenweise
+las (CHOOZY).
+
+- Steht neben „SUMME“ kein Betrag in derselben Zeile, entscheidet eine
+  Rechenprobe zwischen dem Wert davor und dem danach: Belegt ist eine Summe,
+  die Netto plus Steuer (7 % oder 19 %) oder Gegeben minus Rückgeld ergibt.
+  Vorher wurde blind die Zeile danach genommen – der hingelegte Betrag, 20,00
+  statt 15,49. Bleibt es unentschieden, gilt wie bisher der Wert danach, mit
+  Hinweis.
+- „13. 02“ allein in einer Zeile ist ein Betrag (13,02). Ein Datum wie
+  „16. 10.26“ bleibt eins.
 
 ## v5.12.0 – 17.12.2026 · liesBeleg: englische Rechnungen, Betrag nach der Steuer
 

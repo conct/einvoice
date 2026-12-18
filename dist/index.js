@@ -5524,9 +5524,49 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
   } else {
     const stelle = zeilen.findIndex((zeile) => /^(?:sum(?:m)?e|gesamt|total)\b/i.test(zeile));
     if (stelle !== -1) {
-      const summe = betragAmZeilenende(zeilen[stelle] ?? "") ?? nurBetrag(zeilen[stelle + 1] ?? "");
+      const kopf = zeilen[stelle] ?? "";
+      const daneben = (schritt) => {
+        let i = stelle + schritt;
+        if (/^(?:€|eur)$/i.test(zeilen[i] ?? "")) i += schritt;
+        return nurBetrag(zeilen[i] ?? "");
+      };
+      const zahlen = [...gedruckt];
+      const zerlegung = (summe2) => {
+        for (const n of zahlen) {
+          for (const s of zahlen) {
+            if (s >= n || Math.abs(round(n + s) - summe2) > 0.02) continue;
+            if ([7, 19].some((satz) => Math.abs(round(n * satz / 100) - s) <= 0.01)) return { netto: n, steuer: s };
+          }
+        }
+        return void 0;
+      };
+      const wechsel = (summe2) => zahlen.some((g) => g > summe2 && zahlen.some((r) => Math.abs(round(g - r) - summe2) <= 0.01));
+      const belegt = (summe2) => Boolean(zerlegung(summe2)) || wechsel(summe2);
+      const geld = (zahl5) => zahl5.toFixed(2).replace(".", ",");
+      const imKopf = betragAmZeilenende(kopf);
+      const nach = imKopf ?? daneben(1);
+      const vor = imKopf === void 0 ? daneben(-1) : void 0;
+      let summe = nach;
+      if (vor !== void 0 && vor !== nach) {
+        if (belegt(vor) && (nach === void 0 || !belegt(nach))) {
+          summe = vor;
+          const teile = zerlegung(vor);
+          if (teile) {
+            const beleg = `${geld(teile.netto)} + ${geld(teile.steuer)} = ${geld(vor)}`;
+            nimm("netto", teile.netto.toFixed(2), "muster", beleg);
+            nimm("steuer", teile.steuer.toFixed(2), "muster", beleg);
+          }
+        } else if (nach === void 0) {
+          summe = vor;
+          hinweise.push(`Der Betrag ${geld(vor)} steht vor \u201E${kopf}\u201C, nicht dahinter. Bitte mit dem Bon vergleichen.`);
+        } else if (nach !== void 0) {
+          hinweise.push(
+            `Neben \u201E${kopf}\u201C stehen ${geld(vor)} davor und ${geld(nach)} dahinter; genommen ist ${geld(nach)}. Bitte mit dem Bon vergleichen.`
+          );
+        }
+      }
       if (summe !== void 0 && summe > 0) {
-        nimm("brutto", summe.toFixed(2), "muster", zeilen[stelle] ?? "");
+        nimm("brutto", summe.toFixed(2), "muster", kopf);
       }
     }
     if (!gefunden("brutto")) {
@@ -5824,7 +5864,9 @@ ${roh}`
 function liesBelegtext(text2, heute) {
   const roheZeilen = text2.replace(/([A-Za-z0-9])\u0000+(?=[A-Za-z0-9])/g, "$1-").replace(/\u0000/g, " ").split(/\r?\n/).map((zeile) => zeile.replace(/\s+/g, " ").trim()).filter((zeile) => zeile.length > 0);
   const PUNKTBETRAG = /(^|[^\d.])(\d{1,5})\.(\d{2})(?![\d.])/g;
-  const gefasst = roheZeilen.map((zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, "$1,$2"));
+  const gefasst = roheZeilen.map(
+    (zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, "$1,$2").replace(/^(\d{1,5})\. (\d{2})(\s*(?:€|EUR))?$/i, "$1.$2$3")
+  );
   const mitKomma = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
   const mitPunkt = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
   const punktIstDezimal = mitPunkt >= 3 && mitPunkt >= 4 * mitKomma || mitKomma > 0;

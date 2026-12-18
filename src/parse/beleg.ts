@@ -1290,9 +1290,64 @@ function liesKassenbon(
      */
     const stelle = zeilen.findIndex((zeile) => /^(?:sum(?:m)?e|gesamt|total)\b/i.test(zeile));
     if (stelle !== -1) {
-      const summe = betragAmZeilenende(zeilen[stelle] ?? '') ?? nurBetrag(zeilen[stelle + 1] ?? '');
+      const kopf = zeilen[stelle] ?? '';
+      /*
+       * DIE BESCHRIFTUNG KANN HINTER DEM WERT STEHEN (toom, CHOOZY,
+       * 18.12.2026): Die Erkennung las den zweispaltigen Bon spaltenweise,
+       * "15.49 / EUR / SUMME / 20.00 / 4.51 / EUR / GEGEBEN / RUECKGELD".
+       * Blind die Zeile danach zu nehmen, ergab den hingelegten Betrag.
+       *
+       * Die Reihenfolge allein entscheidet das nicht - auch 20,00 steht vor
+       * seiner Beschriftung. Entschieden wird mit einer Rechenprobe: Eine
+       * Summe ist BELEGT, wenn Netto und Steuer (7 % oder 19 %) sie ergeben
+       * oder Gegeben minus Rueckgeld. Belegt nur der Wert davor, gilt er;
+       * sonst wie bisher der danach, und bei Zweifel steht es in den Hinweisen.
+       */
+      const daneben = (schritt: 1 | -1) => {
+        let i = stelle + schritt;
+        if (/^(?:€|eur)$/i.test(zeilen[i] ?? '')) i += schritt;
+        return nurBetrag(zeilen[i] ?? '');
+      };
+      const zahlen = [...gedruckt];
+      const zerlegung = (summe: number) => {
+        for (const n of zahlen) {
+          for (const s of zahlen) {
+            if (s >= n || Math.abs(round(n + s) - summe) > 0.02) continue;
+            if ([7, 19].some((satz) => Math.abs(round((n * satz) / 100) - s) <= 0.01)) return { netto: n, steuer: s };
+          }
+        }
+        return undefined;
+      };
+      const wechsel = (summe: number) =>
+        zahlen.some((g) => g > summe && zahlen.some((r) => Math.abs(round(g - r) - summe) <= 0.01));
+      const belegt = (summe: number) => Boolean(zerlegung(summe)) || wechsel(summe);
+      const geld = (zahl: number) => zahl.toFixed(2).replace('.', ',');
+
+      const imKopf = betragAmZeilenende(kopf);
+      const nach = imKopf ?? daneben(1);
+      const vor = imKopf === undefined ? daneben(-1) : undefined;
+      let summe = nach;
+      if (vor !== undefined && vor !== nach) {
+        if (belegt(vor) && (nach === undefined || !belegt(nach))) {
+          summe = vor;
+          const teile = zerlegung(vor);
+          if (teile) {
+            const beleg = `${geld(teile.netto)} + ${geld(teile.steuer)} = ${geld(vor)}`;
+            nimm('netto', teile.netto.toFixed(2), 'muster', beleg);
+            nimm('steuer', teile.steuer.toFixed(2), 'muster', beleg);
+          }
+        } else if (nach === undefined) {
+          summe = vor;
+          hinweise.push(`Der Betrag ${geld(vor)} steht vor „${kopf}“, nicht dahinter. Bitte mit dem Bon vergleichen.`);
+        } else if (nach !== undefined) {
+          hinweise.push(
+            `Neben „${kopf}“ stehen ${geld(vor)} davor und ${geld(nach)} dahinter; genommen ist ${geld(nach)}.`
+            + ' Bitte mit dem Bon vergleichen.',
+          );
+        }
+      }
       if (summe !== undefined && summe > 0) {
-        nimm('brutto', summe.toFixed(2), 'muster', zeilen[stelle] ?? '');
+        nimm('brutto', summe.toFixed(2), 'muster', kopf);
       }
     }
 
@@ -1886,7 +1941,16 @@ function liesBelegtext(text: string, heute?: IsoDate): Belegbefund {
    * "0, 78": ein Leerzeichen hinter dem Komma (Netto Marken-Discount,
    * CHOOZY, 28.11.2026). Zusammengezogen, wenn genau zwei Ziffern folgen.
    */
-  const gefasst = roheZeilen.map((zeile) => zeile.replace(/(\d), (\d{2})(?![\d,])/g, '$1,$2'));
+  const gefasst = roheZeilen.map((zeile) =>
+    zeile
+      .replace(/(\d), (\d{2})(?![\d,])/g, '$1,$2')
+      /*
+       * Dasselbe mit Punkt, "13. 02" (toom, CHOOZY, 18.12.2026) - aber nur,
+       * wenn die Zahl allein in der Zeile steht. "16. 10.26" ist ein Datum,
+       * und mitten im Satz koennte "Nr. 3. 12 Stueck" stehen.
+       */
+      .replace(/^(\d{1,5})\. (\d{2})(\s*(?:€|EUR))?$/i, '$1.$2$3'),
+  );
   const mitKomma = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(/\d,\d{2}(?!\d)/g)?.length ?? 0), 0);
   const mitPunkt = gefasst.reduce((anzahl, zeile) => anzahl + (zeile.match(PUNKTBETRAG)?.length ?? 0), 0);
   /*
