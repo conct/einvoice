@@ -1548,10 +1548,23 @@ function liesKassenbon(
        * Grossbuchstaben gedruckt ist. Eine solche Zeile hat deshalb Vorrang,
        * dann die naechste darueber, dann die naechste darunter.
        */
-      const darueber = [1, 2, 3, 4].map((abstand) => zeilen[stelle - abstand]).filter(nameArtig);
+      /*
+       * EIN GERAHMTER NAME: "*X* PENNY-MARKT GMBH K**" (Penny, CHOOZY,
+       * 18.12.2026). Der Bon druckt den Namen in einem Rahmen, die Erkennung
+       * macht daraus Sterne mit einem verlesenen Zeichen dazwischen. Mit dem
+       * Stern vorn galt die Zeile als Posten, und der Artikel "HOHES C" drei
+       * Zeilen darueber wurde zum Absender. Nur Sterne an BEIDEN Enden sind
+       * ein Rahmen - "*000005 Diesel" bleibt ein Posten.
+       */
+      const ohneRahmen = (zeile: string | undefined) =>
+        zeile && /^\*/.test(zeile) && /\*$/.test(zeile)
+          ? zeile.replace(/^\*+[^\s*]{0,2}\*+\s*/, '').replace(/\s*[^\s*]{0,2}\*+$/, '').trim()
+          : zeile;
+      const darueber = [1, 2, 3, 4].map((abstand) => ohneRahmen(zeilen[stelle - abstand])).filter(nameArtig);
       const darunter: string[] = [];
-      for (const zeile of zeilen.slice(stelle + 1, stelle + 4)) {
-        if (/\d,\d{2}\b/.test(zeile)) break;
+      for (const roheZeile of zeilen.slice(stelle + 1, stelle + 4)) {
+        if (/\d,\d{2}\b/.test(roheZeile)) break;
+        const zeile = ohneRahmen(roheZeile);
         if (nameArtig(zeile)) darunter.push(zeile);
       }
       const versal = (zeile: string) => {
@@ -1573,7 +1586,7 @@ function liesKassenbon(
        * naechste darueber oder darunter. Die Erkennung sortiert Bloecke
        * beliebig; unter der Anschrift landete bei Diska "PFAND".
        */
-      const direkt = zeilen[stelle - 1];
+      const direkt = ohneRahmen(zeilen[stelle - 1]);
       const name =
         darueber.find(versal) ??
         (nameArtig(direkt) ? direkt : undefined) ??

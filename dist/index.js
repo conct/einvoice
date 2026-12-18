@@ -5655,10 +5655,12 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
       nimm("absender", heilerName(kopf, adresse), "muster", adresse);
     } else if (NUR_STRASSE.test(adresse)) {
       const stelle = zeilen.indexOf(adresse);
-      const darueber = [1, 2, 3, 4].map((abstand) => zeilen[stelle - abstand]).filter(nameArtig);
+      const ohneRahmen = (zeile) => zeile && /^\*/.test(zeile) && /\*$/.test(zeile) ? zeile.replace(/^\*+[^\s*]{0,2}\*+\s*/, "").replace(/\s*[^\s*]{0,2}\*+$/, "").trim() : zeile;
+      const darueber = [1, 2, 3, 4].map((abstand) => ohneRahmen(zeilen[stelle - abstand])).filter(nameArtig);
       const darunter = [];
-      for (const zeile of zeilen.slice(stelle + 1, stelle + 4)) {
-        if (/\d,\d{2}\b/.test(zeile)) break;
+      for (const roheZeile of zeilen.slice(stelle + 1, stelle + 4)) {
+        if (/\d,\d{2}\b/.test(roheZeile)) break;
+        const zeile = ohneRahmen(roheZeile);
         if (nameArtig(zeile)) darunter.push(zeile);
       }
       const versal = (zeile) => {
@@ -5667,7 +5669,7 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
         const abgekuerzt = /[A-Za-zÄÖÜ]\.(?:\s|$|[A-Za-zÄÖÜ])/.test(zeile);
         return buchstaben.length >= 3 && gross.length / buchstaben.length >= 0.8 && !abgekuerzt;
       };
-      const direkt = zeilen[stelle - 1];
+      const direkt = ohneRahmen(zeilen[stelle - 1]);
       const name = darueber.find(versal) ?? (nameArtig(direkt) ? direkt : void 0) ?? darunter.find(versal) ?? darueber[0] ?? darunter[0];
       if (name) {
         const sauber = name.replace(/^(Netto)\s+\S{1,2}$/, "$1");

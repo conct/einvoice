@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.12.2
+npm install git+https://github.com/conct/einvoice.git#v5.12.3
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,16 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.12.3 – 18.12.2026 · Kassenbon: gerahmter Ladenname
+
+Gemessen an einem Penny-Bon (CHOOZY).
+
+- Ein gerahmt gedruckter Name, den die Erkennung als „*X* PENNY-MARKT GMBH
+  K**“ liest, gilt ohne die Sterne als Ladenname. Vorher galt die Zeile wegen
+  des Sterns vorn als Posten, und der Artikel „HOHES C“ wurde zum Absender.
+  Nur Sterne an beiden Enden sind ein Rahmen; „*000005 Diesel“ bleibt ein
+  Posten.
 
 ## v5.12.2 – 18.12.2026 · Kassenbon: kein Posten als Summe
 
