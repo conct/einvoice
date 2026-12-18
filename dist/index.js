@@ -5579,12 +5579,31 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
             paare.set(`${n}|${s}`, { netto: n, steuer: s });
           }
         }
-        const werte = [...paare.values()];
-        const netto = round(werte.reduce((zwischen, p) => zwischen + p.netto, 0));
-        const steuer = round(werte.reduce((zwischen, p) => zwischen + p.steuer, 0));
-        const rest = round(ziel - netto - steuer);
         const nullSatz = roh.some((eintrag) => eintrag.satz === 0);
-        const passt = Math.abs(rest) <= 0.02 || nullSatz && rest > 0 && gedruckt.has(rest);
+        const probe = (auswahl) => {
+          const netto2 = round(auswahl.reduce((zwischen, p) => zwischen + p.netto, 0));
+          const steuer2 = round(auswahl.reduce((zwischen, p) => zwischen + p.steuer, 0));
+          const rest2 = round(ziel - netto2 - steuer2);
+          const passt2 = Math.abs(rest2) <= 0.02 || nullSatz && rest2 > 0 && gedruckt.has(rest2);
+          return { netto: netto2, steuer: steuer2, rest: rest2, passt: passt2 };
+        };
+        const alle = [...paare.values()];
+        let werte = probe(alle).passt ? alle : [];
+        if (!werte.length && alle.length > 1 && alle.length <= 12) {
+          const passend = [];
+          for (let maske = 1; maske < 1 << alle.length; maske += 1) {
+            const auswahl = alle.filter((_, i) => maske & 1 << i);
+            const zahlen = auswahl.flatMap((p) => [p.netto, p.steuer]);
+            if (new Set(zahlen).size !== zahlen.length) continue;
+            if (probe(auswahl).passt) passend.push(auswahl);
+          }
+          const belegt = passend.filter((auswahl) => {
+            const { netto: netto2, steuer: steuer2, rest: rest2 } = probe(auswahl);
+            return Math.abs(rest2) <= 0.02 && gedruckt.has(netto2) && gedruckt.has(steuer2);
+          });
+          werte = (passend.length === 1 ? passend[0] : belegt.length === 1 ? belegt[0] : void 0) ?? [];
+        }
+        const { netto, steuer, rest, passt } = probe(werte);
         if (werte.length && passt) {
           const gesamtNetto = Math.abs(rest) <= 0.02 ? netto : round(netto + rest);
           const beleg = werte.map((p) => `${p.netto.toFixed(2)} + ${p.steuer.toFixed(2)}`.replace(/\./g, ",")).join("; ");
@@ -5598,7 +5617,13 @@ function liesKassenbon(zeilen, nimmAussen, hinweise) {
         }
       }
     }
-    if (!gefunden("brutto")) abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
+    if (!gefunden("brutto") && genannt.size >= 2) {
+      hinweise.push(
+        `Der Bon nennt ${[...genannt].map((satz) => satz.toFixed(2).replace(".", ",")).join(" % und ")} %, die Steuertabelle ergab keinen sicheren Betrag. Er bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.`
+      );
+    } else if (!gefunden("brutto")) {
+      abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
+    }
   }
   const heilerName = (name, eigeneZeile) => {
     const woerter = name.split(/\s+/);

@@ -3,7 +3,7 @@
 Jede Fassung ist ein Tag; eingebunden wird über den Tag, nie über `main`:
 
 ```
-npm install git+https://github.com/conct/einvoice.git#v5.12.1
+npm install git+https://github.com/conct/einvoice.git#v5.12.2
 ```
 
 Die Nummern folgen semver. **Bricht** markiert, was bei einem Update ohne
@@ -13,6 +13,21 @@ Ausführlich steht jede Änderung in der Commit-Nachricht des Tags.
 Gepflegt von der Rechnungswerk-Seite (seit 26.11.2026). Wünsche aus anderen
 Anwendungen kommen hier hinein; kleine Korrekturen dürfen sie selbst
 einbringen.
+
+## v5.12.2 – 18.12.2026 · Kassenbon: kein Posten als Summe
+
+Gemessen an einem Penny-Bon mit spaltenweise gedruckter Steuertabelle
+(CHOOZY). 5.12.1 las 1,29 statt 48,45.
+
+- Netto/Steuer-Paare der Steuertabelle: Genommen wird die Auswahl, die die
+  mehrfach gedruckte Summe trifft, nicht jedes Paar, das zufällig wie Netto
+  und Steuer aussieht (1,29 und 0,25 sind auf den Cent 19 %). Gibt es mehrere
+  Auswahlen, gilt die, deren Netto- und Steuersumme auch gedruckt dastehen;
+  sonst keine.
+- **Bricht (Fehlerkorrektur):** Nennt ein Bon zwei Steuersätze und ergibt
+  die Tabelle keinen sicheren Betrag, läuft die Steuerprobe mit einem
+  einzelnen Zahlenpaar nicht mehr. Der Betrag bleibt leer, mit Hinweis –
+  vorher konnte ein Posten als Summe durchrutschen.
 
 ## v5.12.1 – 18.12.2026 · Kassenbon: Beschriftung hinter dem Wert
 

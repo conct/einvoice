@@ -1369,12 +1369,40 @@ function liesKassenbon(
             paare.set(`${n}|${s}`, { netto: n, steuer: s });
           }
         }
-        const werte = [...paare.values()];
-        const netto = round(werte.reduce((zwischen, p) => zwischen + p.netto, 0));
-        const steuer = round(werte.reduce((zwischen, p) => zwischen + p.steuer, 0));
-        const rest = round(ziel - netto - steuer);
         const nullSatz = roh.some((eintrag) => eintrag.satz === 0);
-        const passt = Math.abs(rest) <= 0.02 || (nullSatz && rest > 0 && gedruckt.has(rest));
+        const probe = (auswahl: Array<{ netto: number; steuer: number }>) => {
+          const netto = round(auswahl.reduce((zwischen, p) => zwischen + p.netto, 0));
+          const steuer = round(auswahl.reduce((zwischen, p) => zwischen + p.steuer, 0));
+          const rest = round(ziel - netto - steuer);
+          const passt = Math.abs(rest) <= 0.02 || (nullSatz && rest > 0 && gedruckt.has(rest));
+          return { netto, steuer, rest, passt };
+        };
+        /*
+         * NICHT ALLE PAARE, SONDERN DIE, DIE AUFGEHEN (Penny, CHOOZY,
+         * 18.12.2026): 1,29 und 0,25 - ein Artikel und ein Pfand - sehen auf
+         * den Cent wie Netto und 19 % Steuer aus. Mit ihnen ging die Summe
+         * nicht mehr auf, und die Steuerprobe machte aus einem Posten von
+         * 1,29 den Betrag des ganzen Einkaufs. Gesucht wird deshalb die
+         * Auswahl, die die Summe trifft; gibt es mehrere, die, deren Netto-
+         * und Steuersumme auch gedruckt dastehen. Bleibt es mehrdeutig, nichts.
+         */
+        const alle = [...paare.values()];
+        let werte = probe(alle).passt ? alle : [];
+        if (!werte.length && alle.length > 1 && alle.length <= 12) {
+          const passend: Array<Array<{ netto: number; steuer: number }>> = [];
+          for (let maske = 1; maske < 1 << alle.length; maske += 1) {
+            const auswahl = alle.filter((_, i) => maske & (1 << i));
+            const zahlen = auswahl.flatMap((p) => [p.netto, p.steuer]);
+            if (new Set(zahlen).size !== zahlen.length) continue;
+            if (probe(auswahl).passt) passend.push(auswahl);
+          }
+          const belegt = passend.filter((auswahl) => {
+            const { netto, steuer, rest } = probe(auswahl);
+            return Math.abs(rest) <= 0.02 && gedruckt.has(netto) && gedruckt.has(steuer);
+          });
+          werte = (passend.length === 1 ? passend[0] : belegt.length === 1 ? belegt[0] : undefined) ?? [];
+        }
+        const { netto, steuer, rest, passt } = probe(werte);
         if (werte.length && passt) {
           const gesamtNetto = Math.abs(rest) <= 0.02 ? netto : round(netto + rest);
           const beleg = werte.map((p) => `${p.netto.toFixed(2)} + ${p.steuer.toFixed(2)}`.replace(/\./g, ',')).join('; ');
@@ -1390,7 +1418,20 @@ function liesKassenbon(
       }
     }
 
-    if (!gefunden('brutto')) abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
+    /*
+     * Die Steuerprobe prueft EIN Zahlenpaar zu EINEM Satz. Nennt der Bon
+     * zwei Saetze, waere ihr Ergebnis bestenfalls eine Teilsumme - und auf
+     * dem Penny-Bon ein Zufall aus Artikel und Pfand (CHOOZY, 18.12.2026).
+     * Dann lieber leer: Ein leeres Feld faellt auf, eine plausible Zahl nicht.
+     */
+    if (!gefunden('brutto') && genannt.size >= 2) {
+      hinweise.push(
+        `Der Bon nennt ${[...genannt].map((satz) => satz.toFixed(2).replace('.', ',')).join(' % und ')} %, die Steuertabelle`
+        + ' ergab keinen sicheren Betrag. Er bleibt leer, damit keine Teilsumme in die Buchhaltung geraet.',
+      );
+    } else if (!gefunden('brutto')) {
+      abgeleitet = steuerprobe(zeilen, nimm, hinweise) || abgeleitet;
+    }
   }
 
   /*
